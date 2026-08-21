@@ -9,6 +9,8 @@ export const DEFAULT_INITIAL_STATE: UserGameState = {
   characterProfile: DEFAULT_CHARACTER_PROFILE,
   level1Completed: false,
   level2Completed: false,
+  level3Completed: false,
+  level4Completed: false,
   currentLevel: 'HUB',
   aiConfig: {
     provider: 'google',
@@ -92,4 +94,16 @@ export function clearGameState(): void {
   } catch (e) {
     console.error('Failed to clear state:', e);
   }
+}
+
+export function resetGameState(preserveCharacterProfile: boolean = true): UserGameState {
+  const current = loadGameState();
+  const fresh: UserGameState = {
+    ...DEFAULT_INITIAL_STATE,
+    characterProfile: preserveCharacterProfile ? current.characterProfile : DEFAULT_CHARACTER_PROFILE,
+    aiConfig: current.aiConfig,
+    soundEnabled: current.soundEnabled
+  };
+  saveGameState(fresh);
+  return fresh;
 }

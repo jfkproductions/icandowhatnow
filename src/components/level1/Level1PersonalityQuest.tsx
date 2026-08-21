@@ -3,6 +3,7 @@ import { UserGameState, PersonalityScores, GameLevel, ScenarioCard, CognitiveRea
 import { PERSONALITY_SCENARIOS } from '../../data/personalityScenarios';
 import { resolvePersonalityType } from '../../services/scorer';
 import { CognitivePrimingCard } from './CognitivePrimingCard';
+import { TraitStabilityGauge } from './TraitStabilityGauge';
 import { soundEngine } from '../../services/audio';
 import confetti from 'canvas-confetti';
 import {
@@ -36,11 +37,13 @@ import {
   Sliders
 } from 'lucide-react';
 import { HowToPlayModal } from '../common/HowToPlayModal';
+import { StoryVideo } from '../common/StoryVideoModal';
 
 interface Level1Props {
   state: UserGameState;
   onUpdateState: (updater: (prev: UserGameState) => UserGameState) => void;
   onSelectLevel: (lvl: GameLevel) => void;
+  onOpenStoryVideos?: (videos: StoryVideo[], onComplete?: () => void) => void;
   onOpenHelp?: () => void;
   onOpenCharacterModal?: () => void;
 }
@@ -109,6 +112,7 @@ export const Level1PersonalityQuest: React.FC<Level1Props> = ({
   state,
   onUpdateState,
   onSelectLevel,
+  onOpenStoryVideos,
   onOpenHelp,
   onOpenCharacterModal
 }) => {
@@ -412,6 +416,14 @@ export const Level1PersonalityQuest: React.FC<Level1Props> = ({
       return {
         ...prev,
         level1Completed: isLastCard ? true : prev.level1Completed,
+        level1StoryData: isLastCard
+          ? {
+              choices: nextAnswers,
+              relics: relicInventory,
+              classId: selectedClass?.id,
+              completedAt: new Date().toISOString()
+            }
+          : prev.level1StoryData,
         personality: {
           scores: nextScores,
           resolvedType: code,
@@ -422,6 +434,23 @@ export const Level1PersonalityQuest: React.FC<Level1Props> = ({
 
     const nextIndex = currentIndex + 1;
     setCurrentIndex(nextIndex);
+
+    const clearedCount = nextIndex;
+    if (clearedCount > 0 && clearedCount % 5 === 0) {
+      const signalNumber = Math.ceil(clearedCount / 5);
+      onOpenStoryVideos?.([
+        {
+          title: signalNumber === 3 ? 'Your Rebuild Begins' : `Memory Signal ${signalNumber}`,
+          eyebrow: signalNumber === 3 ? 'Memory Lock Opened' : 'Checkpoint Story Signal',
+          src: `/video/Level1/Video${signalNumber}.mp4`,
+          description:
+            signalNumber === 3
+              ? 'Your brain has been wiped. The AI machine will rebuild you so you can continue, become better, and start remembering who you are.'
+              : 'A short memory signal plays before the next calibration trial.'
+        }
+      ]);
+    }
+
     if (nextIndex < totalScenarios) {
       setTimeout(() => {
         advanceToScenario(nextIndex);
@@ -1260,11 +1289,11 @@ export const Level1PersonalityQuest: React.FC<Level1Props> = ({
                 id="l1-continue-to-l2"
                 onClick={() => {
                   soundEngine.playPop();
-                  onSelectLevel('LEVEL2_IKIGAI');
+                  onSelectLevel('LEVEL2_ASSESSMENT');
                 }}
-                className="px-5 py-2 rounded-xl text-xs font-mono font-bold bg-rose-600 hover:bg-rose-500 text-white shadow-lg shadow-rose-600/30 transition-all flex items-center gap-1.5 uppercase"
+                className="px-5 py-2 rounded-xl text-xs font-mono font-bold bg-cyan-600 hover:bg-cyan-500 text-white shadow-lg shadow-cyan-600/30 transition-all flex items-center gap-1.5 uppercase"
               >
-                <span>Continue to Level 2: Ikigai</span>
+                <span>Continue to Level 2: Official MBTI</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
@@ -1326,8 +1355,20 @@ export const Level1PersonalityQuest: React.FC<Level1Props> = ({
             </div>
           </div>
 
+          {/* 5D Trait Stability & Polarity Matrix (ETH Zurich MiT) */}
+          <TraitStabilityGauge
+            scores={{
+              energy: percentages.E,
+              mind: percentages.N,
+              nature: percentages.T,
+              tactics: percentages.J,
+              identity: Math.round(50 + (percentages.T > 50 ? 15 : -10))
+            }}
+            resolvedType={currentType}
+          />
+
           {/* Cognitive Priming (MBTI-in-Thoughts) */}
-          <CognitivePrimingCard resolvedType={currentType} style="implicit" />
+          <CognitivePrimingCard resolvedType={currentType} allowSwitching={true} />
 
           {/* Superpower & Blindspots */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1374,20 +1415,20 @@ export const Level1PersonalityQuest: React.FC<Level1Props> = ({
             </div>
           </div>
 
-          {/* Transition CTA Bar */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-xl bg-[#111827] border border-slate-800">
-            <div className="text-xs text-slate-400 font-mono">
-              Ready for Phase 2: Rapidly sort your Ikigai tags across Passion, Mastery, Profit & World Needs.
+          {/* Transition CTA Bar to Level 2 */}
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-xl bg-[#111827] border border-cyan-500/30">
+            <div className="text-xs text-slate-300 font-mono">
+              <strong className="text-cyan-400">Level 1 Complete!</strong> Calibrate your story archetype with the scientific 60-Question Official MBTI Assessment in Level 2.
             </div>
             <button
               id="l1-goto-l2-btn"
               onClick={() => {
                 soundEngine.playPop();
-                onSelectLevel('LEVEL2_IKIGAI');
+                onSelectLevel('LEVEL2_ASSESSMENT');
               }}
-              className="w-full sm:w-auto px-6 py-3 rounded-xl text-xs font-mono font-bold bg-rose-600 hover:bg-rose-500 text-white shadow-lg shadow-rose-600/30 transition-all flex items-center justify-center gap-2 uppercase"
+              className="w-full sm:w-auto px-6 py-3 rounded-xl text-xs font-mono font-bold bg-cyan-600 hover:bg-cyan-500 text-white shadow-lg shadow-cyan-600/30 transition-all flex items-center justify-center gap-2 uppercase shrink-0"
             >
-              <span>Play Level 2: Ikigai Pillars</span>
+              <span>Play Level 2: Official MBTI</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>

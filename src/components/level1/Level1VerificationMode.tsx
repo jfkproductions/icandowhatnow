@@ -47,6 +47,7 @@ import {
 } from '../../services/mbtiOfficialScoring';
 import { OFFICIAL_MBTI_QUESTIONS } from '../../data/mbtiOfficialQuestions';
 import { CognitivePrimingCard } from './CognitivePrimingCard';
+import { TraitStabilityGauge } from './TraitStabilityGauge';
 
 interface VerificationModeProps {
   state: UserGameState;
@@ -132,7 +133,13 @@ export const Level1VerificationMode: React.FC<VerificationModeProps> = ({
       const { code } = determineMBTIType(localScores);
       return {
         ...prev,
-        level1Completed: true,
+        level2Completed: true,
+        level2AssessmentData: {
+          likertAnswers: finalAnswers,
+          verificationResult: result,
+          primingStyle: 'implicit',
+          completedAt: new Date().toISOString()
+        },
         level1VerificationResult: result,
         personality: {
           ...prev.personality,
@@ -305,32 +312,27 @@ export const Level1VerificationMode: React.FC<VerificationModeProps> = ({
               <button
                 onClick={() => {
                   soundEngine.playPop();
-                  onSelectLevel('LEVEL2_IKIGAI');
+                  onSelectLevel('LEVEL3_IKIGAI');
                 }}
                 className="px-5 py-2 rounded-xl text-xs font-mono font-bold bg-rose-600 hover:bg-rose-500 text-white shadow-lg shadow-rose-600/30 transition-all flex items-center gap-1.5 uppercase"
               >
-                <span>Continue to Level 2: Ikigai</span>
+                <span>Continue to Level 3: Ikigai Matrix</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
           </div>
 
-          {/* 5D Scores */}
-          <div className="space-y-4">
-            <h3 className="text-xs font-mono font-bold text-slate-400 uppercase tracking-widest">
-              Cognitive Axis Resonance (Official 5D Model)
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 font-mono">
-              <ScoreBar label="Energy (Extraversion)" left="E" right="I" leftPct={verificationResult.local.energy} rightPct={100 - verificationResult.local.energy} />
-              <ScoreBar label="Mind (Intuition)" left="N" right="S" leftPct={verificationResult.local.mind} rightPct={100 - verificationResult.local.mind} />
-              <ScoreBar label="Nature (Thinking)" left="T" right="F" leftPct={verificationResult.local.nature} rightPct={100 - verificationResult.local.nature} />
-              <ScoreBar label="Tactics (Judging)" left="J" right="P" leftPct={verificationResult.local.tactics} rightPct={100 - verificationResult.local.tactics} />
-              <ScoreBar label="Identity (Assertive)" left="A" right="T" leftPct={verificationResult.local.identity} rightPct={100 - verificationResult.local.identity} />
-            </div>
-          </div>
+          {/* 5D Trait Stability & Polarity Matrix (ETH Zurich MiT) */}
+          <TraitStabilityGauge
+            scores={verificationResult.local}
+            resolvedType={localType.code}
+          />
 
-          {/* Cognitive Priming (MBTI-in-Thoughts) */}
-          <CognitivePrimingCard resolvedType={localType.code} style="implicit" />
+          {/* Interactive 3-Style Cognitive Priming (MBTI-in-Thoughts) */}
+          <CognitivePrimingCard
+            resolvedType={localType.code}
+            allowSwitching={true}
+          />
 
           {/* Verification Status */}
           {verificationResult.isVerified && verificationResult.official && (

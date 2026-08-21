@@ -368,18 +368,31 @@ export const Level2IkigaiSorting: React.FC<Level2Props> = ({
         {/* Global Bottom Synthesis Trigger */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-6 mt-6 border-t border-slate-800">
           <div className="text-xs font-mono text-slate-400">
-            Selected tags feed directly into Level 3 (Synthesis & AI Roadmap Generator).
+            Selected tags now unlock Level 4 Arcade before the final synthesis profile.
           </div>
 
           <button
             id="l2-synthesis-cta-main"
             onClick={() => {
               soundEngine.playPop();
-              onSelectLevel('LEVEL3_SYNTHESIS');
+              onUpdateState((prev) => ({
+                ...prev,
+                level3Completed: true,
+                level3IkigaiData: {
+                  loveTags: prev.ikigai.loveTags,
+                  goodAtTags: prev.ikigai.goodAtTags,
+                  paysTags: prev.ikigai.paysTags,
+                  worldNeedsTags: prev.ikigai.worldNeedsTags,
+                  hateAvoidTags: prev.ikigai.hateAvoidTags,
+                  speedTapped: prev.ikigai.speedTapped,
+                  completedAt: new Date().toISOString()
+                }
+              }));
+              onSelectLevel('LEVEL4_ARCADE');
             }}
             className="w-full sm:w-auto px-6 py-2.5 rounded-xl text-xs font-mono font-bold uppercase bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/20 transition-all flex items-center justify-center gap-2"
           >
-            <span>Proceed to Level 3 Synthesis</span>
+            <span>Proceed to Arcade Lightning</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>

@@ -1,6 +1,6 @@
 import React from 'react';
 import { GameLevel, GameMode, CharacterProfile } from '../../types';
-import { Volume2, VolumeX, Settings, Sparkles, Layers, Compass, Brain, HelpCircle, BookOpen, User } from 'lucide-react';
+import { Volume2, VolumeX, Settings, BookOpen, Lock, RotateCcw } from 'lucide-react';
 import { soundEngine } from '../../services/audio';
 
 interface HeaderProps {
@@ -8,13 +8,18 @@ interface HeaderProps {
   mode: GameMode;
   soundEnabled: boolean;
   characterProfile?: CharacterProfile;
+  level1Completed?: boolean;
+  level2Completed?: boolean;
+  level3Completed?: boolean;
+  level4Completed?: boolean;
   onSelectLevel: (lvl: GameLevel) => void;
   onToggleSound: () => void;
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
   onOpenCharacterModal?: () => void;
-  onReset: () => void;
-  onSetMode: (mode: GameMode) => void;
+  onOpenRestartModal?: () => void;
+  onReset?: () => void;
+  onSetMode?: (mode: GameMode) => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -22,28 +27,36 @@ export const Header: React.FC<HeaderProps> = ({
   mode,
   soundEnabled,
   characterProfile,
+  level1Completed = false,
+  level2Completed = false,
+  level3Completed = false,
+  level4Completed = false,
   onSelectLevel,
   onToggleSound,
   onOpenSettings,
   onOpenHelp,
   onOpenCharacterModal,
-  onSetMode
+  onOpenRestartModal
 }) => {
-  const getLevelMeta = () => {
-    switch (currentLevel) {
-      case 'LEVEL1_PERSONALITY':
-        return { num: '01', title: 'The Voyage (MBTI Trials)', pct: 33, accent: 'bg-indigo-500 text-indigo-400' };
-      case 'LEVEL2_IKIGAI':
-        return { num: '02', title: 'The Ikigai Matrix', pct: 66, accent: 'bg-rose-500 text-rose-400' };
-      case 'LEVEL3_SYNTHESIS':
-        return { num: '03', title: 'The Synthesis & Pivot', pct: 100, accent: 'bg-amber-500 text-amber-400' };
-      case 'HUB':
-      default:
-        return { num: '00', title: 'Command Hub', pct: 15, accent: 'bg-indigo-500 text-indigo-400' };
-    }
-  };
+  const isLevel1Active = currentLevel === 'LEVEL1_STORY' || currentLevel === 'LEVEL1_PERSONALITY';
+  const isLevel2Active = currentLevel === 'LEVEL2_ASSESSMENT';
+  const isLevel3Active = currentLevel === 'LEVEL3_IKIGAI' || currentLevel === 'LEVEL2_IKIGAI';
+  const isLevel4Active = currentLevel === 'LEVEL4_ARCADE';
+  const isSynthesisActive = currentLevel === 'LEVEL4_SYNTHESIS' || currentLevel === 'LEVEL3_SYNTHESIS';
 
-  const levelMeta = getLevelMeta();
+  // Calculate AI Data Fidelity
+  const completedCount = (level1Completed ? 1 : 0) + (level2Completed ? 1 : 0) + (level3Completed ? 1 : 0) + (level4Completed ? 1 : 0);
+  const fidelityPct = Math.round((completedCount / 4) * 100);
+
+  const handleLevelClick = (targetLvl: GameLevel, isLocked: boolean, unlockMessage: string) => {
+    if (isLocked) {
+      soundEngine.playPop();
+      alert(unlockMessage);
+      return;
+    }
+    soundEngine.playPop();
+    onSelectLevel(targetLvl);
+  };
 
   return (
     <header className="sticky top-0 z-40 w-full bg-[#1E293B] border-b border-slate-800 px-4 sm:px-8 py-3 shadow-md">
@@ -69,7 +82,7 @@ export const Header: React.FC<HeaderProps> = ({
                   I can do what now?
                 </h1>
                 <span className="hidden sm:inline-block px-2 py-0.5 bg-slate-900 border border-slate-700 rounded text-[9px] font-mono text-indigo-300 uppercase tracking-wider">
-                  16Personalities & Ikigai Matrix
+                  16Personalities & Ikigai
                 </span>
               </div>
               <p className="text-[10px] text-slate-400 tracking-wider uppercase font-mono hidden md:block">
@@ -79,11 +92,15 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
         </div>
 
-        {/* Center Quick Nav with Geometric Step Trackers */}
+        {/* Center Quick Nav with Linear Level Progression & Lock Badges */}
         <nav className="hidden lg:flex items-center gap-1 bg-[#111827] p-1 rounded-xl border border-slate-800">
+          {/* Hub */}
           <button
             id="nav-hub-btn"
-            onClick={() => onSelectLevel('HUB')}
+            onClick={() => {
+              soundEngine.playPop();
+              onSelectLevel('HUB');
+            }}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all ${
               currentLevel === 'HUB'
                 ? 'bg-slate-800 text-white shadow-sm'
@@ -92,11 +109,16 @@ export const Header: React.FC<HeaderProps> = ({
           >
             Hub
           </button>
+
+          {/* Level 1: Story Quest (Always Unlocked) */}
           <button
             id="nav-level1-btn"
-            onClick={() => onSelectLevel('LEVEL1_PERSONALITY')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2 ${
-              currentLevel === 'LEVEL1_PERSONALITY'
+            onClick={() => {
+              soundEngine.playPop();
+              onSelectLevel('LEVEL1_STORY');
+            }}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-1.5 ${
+              isLevel1Active
                 ? 'bg-indigo-600/30 text-indigo-300 border border-indigo-500/40 shadow-sm'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
@@ -104,35 +126,123 @@ export const Header: React.FC<HeaderProps> = ({
             <span className="w-4 h-4 rounded-sm bg-indigo-500/30 border border-indigo-500/40 text-[9px] flex items-center justify-center font-mono font-bold">
               01
             </span>
-            <span>01: Personality Quest</span>
+            <span>01: Story Quest</span>
+            {level1Completed && <span className="text-[10px] text-emerald-400">✓</span>}
           </button>
+
+          {/* Level 2: Official MBTI Assessment (Locked until L1 complete) */}
           <button
             id="nav-level2-btn"
-            onClick={() => onSelectLevel('LEVEL2_IKIGAI')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2 ${
-              currentLevel === 'LEVEL2_IKIGAI'
-                ? 'bg-rose-600/30 text-rose-300 border border-rose-500/40 shadow-sm'
+            onClick={() =>
+              handleLevelClick(
+                'LEVEL2_ASSESSMENT',
+                !level1Completed,
+                '🔒 Complete Level 1: Story Quest to unlock Level 2: Official MBTI Assessment!'
+              )
+            }
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-1.5 ${
+              isLevel2Active
+                ? 'bg-cyan-600/30 text-cyan-300 border border-cyan-500/40 shadow-sm'
+                : !level1Completed
+                ? 'text-slate-600 cursor-not-allowed opacity-75'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
+            title={!level1Completed ? 'Locked — Complete Level 1: Story Quest first' : 'Level 2: Official MBTI Assessment'}
           >
-            <span className="w-4 h-4 rounded-sm bg-rose-500/30 border border-rose-500/40 text-[9px] flex items-center justify-center font-mono font-bold">
+            <span className="w-4 h-4 rounded-sm bg-cyan-500/20 border border-cyan-500/40 text-[9px] flex items-center justify-center font-mono font-bold">
               02
             </span>
-            <span>02: Ikigai Sorting</span>
+            <span>02: Official MBTI</span>
+            {!level1Completed ? (
+              <Lock className="w-3 h-3 text-slate-500" />
+            ) : level2Completed ? (
+              <span className="text-[10px] text-emerald-400">✓</span>
+            ) : null}
           </button>
+
+          {/* Level 3: Ikigai Sorting (Locked until L2 complete) */}
           <button
             id="nav-level3-btn"
-            onClick={() => onSelectLevel('LEVEL3_SYNTHESIS')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2 ${
-              currentLevel === 'LEVEL3_SYNTHESIS'
-                ? 'bg-amber-600/30 text-amber-300 border border-amber-500/40 shadow-sm'
+            onClick={() =>
+              handleLevelClick(
+                'LEVEL3_IKIGAI',
+                !level2Completed,
+                '🔒 Complete Level 2: Official MBTI Assessment to unlock Level 3: Ikigai Matrix!'
+              )
+            }
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-1.5 ${
+              isLevel3Active
+                ? 'bg-rose-600/30 text-rose-300 border border-rose-500/40 shadow-sm'
+                : !level2Completed
+                ? 'text-slate-600 cursor-not-allowed opacity-75'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
+            title={!level2Completed ? 'Locked — Complete Level 2: Official MBTI Assessment first' : 'Level 3: Ikigai Matrix'}
           >
-            <span className="w-4 h-4 rounded-sm bg-amber-500/30 border border-amber-500/40 text-[9px] flex items-center justify-center font-mono font-bold">
+            <span className="w-4 h-4 rounded-sm bg-rose-500/20 border border-rose-500/40 text-[9px] flex items-center justify-center font-mono font-bold">
               03
             </span>
-            <span>03: Synthesis</span>
+            <span>03: Ikigai Matrix</span>
+            {!level2Completed ? (
+              <Lock className="w-3 h-3 text-slate-500" />
+            ) : level3Completed ? (
+              <span className="text-[10px] text-emerald-400">✓</span>
+            ) : null}
+          </button>
+
+          {/* Level 4: Arcade Lightning (Locked until L3 complete) */}
+          <button
+            id="nav-level4-btn"
+            onClick={() =>
+              handleLevelClick(
+                'LEVEL4_ARCADE',
+                !level3Completed,
+                '🔒 Complete Level 3: Ikigai Matrix to unlock Level 4: Arcade Lightning Round!'
+              )
+            }
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-1.5 ${
+              isLevel4Active
+                ? 'bg-amber-600/30 text-amber-300 border border-amber-500/40 shadow-sm'
+                : !level3Completed
+                ? 'text-slate-600 cursor-not-allowed opacity-75'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+            title={!level3Completed ? 'Locked — Complete Level 3: Ikigai Matrix first' : 'Level 4: Arcade Lightning Round'}
+          >
+            <span className="w-4 h-4 rounded-sm bg-amber-500/20 border border-amber-500/40 text-[9px] flex items-center justify-center font-mono font-bold">
+              04
+            </span>
+            <span>04: Arcade</span>
+            {!level3Completed ? (
+              <Lock className="w-3 h-3 text-slate-500" />
+            ) : level4Completed ? (
+              <span className="text-[10px] text-emerald-400">✓</span>
+            ) : null}
+          </button>
+
+          {/* Synthesis Profile Status (Always Accessible) */}
+          <button
+            id="nav-synthesis-btn"
+            onClick={() => {
+              soundEngine.playPop();
+              onSelectLevel('LEVEL4_SYNTHESIS');
+            }}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-1.5 ${
+              isSynthesisActive
+                ? 'bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 shadow-sm'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+            title="Synthesis Profile & AI Council Blueprint"
+          >
+            <span className="w-4 h-4 rounded-sm bg-emerald-500/20 border border-emerald-500/40 text-[9px] flex items-center justify-center font-mono font-bold text-emerald-300">
+              ⚡
+            </span>
+            <span>Synthesis</span>
+            <span className={`text-[9px] font-mono px-1.5 py-0.2 rounded ${
+              fidelityPct === 100 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'
+            }`}>
+              {fidelityPct}%
+            </span>
           </button>
         </nav>
 
@@ -213,6 +323,22 @@ export const Header: React.FC<HeaderProps> = ({
               )}
             </button>
 
+            {/* Restart Game */}
+            {onOpenRestartModal && (
+              <button
+                id="header-restart-game-btn"
+                onClick={() => {
+                  soundEngine.playPop();
+                  onOpenRestartModal();
+                }}
+                aria-label="Restart Game"
+                title="Restart / Reset Game Progress"
+                className="p-2 rounded-lg bg-slate-900 border border-slate-700 text-rose-400 hover:text-rose-300 hover:border-rose-500/50 hover:bg-rose-950/30 transition-colors"
+              >
+                <RotateCcw className="w-4 h-4" />
+              </button>
+            )}
+
             {/* Settings */}
             <button
               id="open-settings-btn"
@@ -231,4 +357,3 @@ export const Header: React.FC<HeaderProps> = ({
     </header>
   );
 };
-

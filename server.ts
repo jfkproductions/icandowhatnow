@@ -7,12 +7,40 @@ import { buildUserCognitiveContext } from "./src/data/mbtiCognitivePriming";
 
 dotenv.config();
 
+function getSanitizedEnvKey(): string | undefined {
+  const rawKey =
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    process.env.VITE_GEMINI_API_KEY ||
+    "";
+
+  let cleanKey = rawKey.trim();
+  // Strip surrounding quotes if present (e.g. "key..." or 'key...')
+  if (
+    (cleanKey.startsWith('"') && cleanKey.endsWith('"')) ||
+    (cleanKey.startsWith("'") && cleanKey.endsWith("'"))
+  ) {
+    cleanKey = cleanKey.slice(1, -1).trim();
+  }
+
+  if (
+    !cleanKey ||
+    cleanKey === "MY_GEMINI_API_KEY" ||
+    cleanKey === "undefined" ||
+    cleanKey === "null" ||
+    cleanKey.length < 5
+  ) {
+    return undefined;
+  }
+  return cleanKey;
+}
+
 let defaultAiClient: GoogleGenAI | null = null;
 
 function getDefaultAiClient(): GoogleGenAI | null {
   if (!defaultAiClient) {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (apiKey && apiKey !== "MY_GEMINI_API_KEY") {
+    const apiKey = getSanitizedEnvKey();
+    if (apiKey) {
       defaultAiClient = new GoogleGenAI({ apiKey });
     }
   }
@@ -112,9 +140,9 @@ async function executeAiGeneration({
   }
 
   // 3. Google Gemini Provider
-  const effectiveKey = apiKey && apiKey.trim().length > 0 ? apiKey.trim() : process.env.GEMINI_API_KEY;
-  if (!effectiveKey || effectiveKey === "MY_GEMINI_API_KEY") {
-    throw new Error("No Google Gemini API key configured. Enter your key in Settings.");
+  const effectiveKey = (apiKey && apiKey.trim().length > 0) ? apiKey.trim() : getSanitizedEnvKey();
+  if (!effectiveKey) {
+    throw new Error("No Google Gemini API key configured. Enter your key in Settings or add GEMINI_API_KEY to your .env file.");
   }
 
   const client = new GoogleGenAI({ apiKey: effectiveKey });
@@ -169,10 +197,11 @@ async function startServer() {
 
   // Health check endpoint
   app.get("/api/health", (_req, res) => {
+    const hasServerKey = Boolean(getSanitizedEnvKey());
     res.json({
       status: "ok",
-      aiEnabled: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== "MY_GEMINI_API_KEY"),
-      serverHasGeminiKey: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== "MY_GEMINI_API_KEY")
+      aiEnabled: hasServerKey,
+      serverHasGeminiKey: hasServerKey
     });
   });
 
@@ -732,6 +761,236 @@ REQUIREMENTS:
             "Roll D20 for strategic insight"
           ]
         }
+      });
+    }
+  });
+
+  // ==========================================
+  // MULTI-AGENT AI COUNCIL (ETH Zurich MBTI-in-Thoughts Protocols)
+  // Protocols: majority_voting, blackboard, scratchpad
+  // ==========================================
+  app.post("/api/multi-agent-council", async (req, res) => {
+    try {
+      const {
+        protocol = "scratchpad",
+        userProfile,
+        targetPivots = [],
+        aiConfig
+      } = req.body || {};
+
+      const playerName = userProfile?.characterProfile?.name || userProfile?.name || "Seeker";
+      const resolvedType = userProfile?.personality?.resolvedType || "INTJ";
+      const playerRole = userProfile?.characterProfile?.title || "Explorer";
+
+      const candidatePivots = (targetPivots.length > 0 ? targetPivots : [
+        { title: "AI Solutions Architect", matchScore: 94, rationale: "High synergy between systems engineering and cognitive architecture." },
+        { title: "Strategic Technology Consultant", matchScore: 89, rationale: "Leverages strategic problem solving and executive communication." },
+        { title: "Autonomous Systems Researcher", matchScore: 86, rationale: "Deep-dive analytical exploration with long-term technological impact." }
+      ]).slice(0, 3);
+
+      const pivotListText = candidatePivots
+        .map((p: any, i: number) => `${i + 1}. ${p.title} (Match: ${p.matchScore || 85}% - ${p.rationale || ''})`)
+        .join("\n");
+
+      // Define Council Members
+      const agents = [
+        {
+          id: "agent-strategist",
+          name: "Valen",
+          role: "Chief Strategy Officer",
+          mbti: "ENTJ",
+          avatar: "👑",
+          perspective: "Market scale, executive leverage, ROI, and aggressive execution."
+        },
+        {
+          id: "agent-analyst",
+          name: "Dr. Kaelen",
+          role: "Principal Systems Architect",
+          mbti: "INTP",
+          avatar: "🔬",
+          perspective: "Technical feasibility, fundamental mechanics, deep work, and cognitive bandwidth."
+        },
+        {
+          id: "agent-advocate",
+          name: "Lyra",
+          role: "Ikigai & Human Harmony Catalyst",
+          mbti: "ENFP",
+          avatar: "✨",
+          perspective: "Personal fulfillment, passion alignment, anti-burnout safety, and creative freedom."
+        }
+      ];
+
+      let systemPrompt = `You are orchestrating the Multi-Agent AI Council for ${playerName} (MBTI Archetype: ${resolvedType} - ${playerRole}), based on the ETH Zurich Scalable Parallel Computing Lab (SPCL) 'MBTI-in-Thoughts' framework (arXiv:2509.04343).
+
+The Council consists of 3 distinct psychological personas:
+1. Valen (ENTJ - Chief Strategy Officer): Focuses on commercial viability, leadership leverage, and ruthless prioritization.
+2. Dr. Kaelen (INTP - Systems Architect): Focuses on technical complexity, cognitive friction, learning curves, and system depth.
+3. Lyra (ENFP - Human Harmony Catalyst): Focuses on mission resonance, creative flow, psychological safety, and user Ikigai harmony.
+
+Candidate Career Pivots:
+${pivotListText}
+
+Protocol to execute: "${protocol.toUpperCase()}"
+- If 'MAJORITY_VOTING': Each agent independently generates a justification and selects their top #1 pick. Then vote count is aggregated.
+- If 'BLACKBOARD': Multi-turn collaborative discussion where each agent builds on or critiques the shared whiteboard notes.
+- If 'SCRATCHPAD': Each agent first produces a <PrivateScratchpad> reflecting on user MBTI (${resolvedType}) compatibility, then posts their public thesis, leading to a unanimous synthesis.
+
+Return ONLY a valid JSON object matching this exact schema:
+{
+  "deliberations": [
+    {
+      "agentId": "agent-strategist",
+      "agentName": "Valen",
+      "agentRole": "Chief Strategy Officer",
+      "mbti": "ENTJ",
+      "avatar": "👑",
+      "stage": "independent_vote | blackboard_turn | scratchpad_reflection",
+      "scratchpad": "Brief private reflection if scratchpad protocol, otherwise empty",
+      "thoughtContent": "Agent's detailed reasoning and debate contribution...",
+      "recommendedPivot": "${candidatePivots[0]?.title || 'AI Solutions Architect'}",
+      "confidenceScore": 92
+    },
+    {
+      "agentId": "agent-analyst",
+      "agentName": "Dr. Kaelen",
+      "agentRole": "Principal Systems Architect",
+      "mbti": "INTP",
+      "avatar": "🔬",
+      "stage": "independent_vote | blackboard_turn | scratchpad_reflection",
+      "scratchpad": "Brief private reflection if scratchpad protocol, otherwise empty",
+      "thoughtContent": "Agent's detailed reasoning and debate contribution...",
+      "recommendedPivot": "${candidatePivots[1]?.title || candidatePivots[0]?.title}",
+      "confidenceScore": 88
+    },
+    {
+      "agentId": "agent-advocate",
+      "agentName": "Lyra",
+      "agentRole": "Ikigai & Human Harmony Catalyst",
+      "mbti": "ENFP",
+      "avatar": "✨",
+      "stage": "independent_vote | blackboard_turn | scratchpad_reflection",
+      "scratchpad": "Brief private reflection if scratchpad protocol, otherwise empty",
+      "thoughtContent": "Agent's detailed reasoning and debate contribution...",
+      "recommendedPivot": "${candidatePivots[0]?.title || 'AI Solutions Architect'}",
+      "confidenceScore": 95
+    }
+  ],
+  "consensusSummary": {
+    "winningPivot": "${candidatePivots[0]?.title || 'AI Solutions Architect'}",
+    "consensusStrength": 93,
+    "synthesisNarrative": "Unified consensus summary synthesizing the 3 perspectives...",
+    "actionableRoadmap": [
+      "Step 1: Immediate high-leverage skill acquisition",
+      "Step 2: Proof-of-concept portfolio demonstration",
+      "Step 3: Strategic positioning and market entry"
+    ],
+    "riskMitigation": [
+      "Guard against burnout during transition",
+      "Maintain active feedback loop with industry practitioners"
+    ]
+  }
+}`;
+
+      let councilResult: any = null;
+
+      try {
+        const rawResponse = await executeAiGeneration({
+          provider: aiConfig?.provider || 'google',
+          apiKey: aiConfig?.apiKey,
+          customBaseUrl: aiConfig?.customBaseUrl,
+          customModel: aiConfig?.customModel,
+          googleModel: aiConfig?.googleModel,
+          systemPrompt,
+          userPrompt: `Execute Council Deliberation under protocol "${protocol}" for player ${playerName} (${resolvedType}). Output strict JSON only.`
+        });
+
+        const jsonMatch = rawResponse.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          councilResult = JSON.parse(jsonMatch[0]);
+        }
+      } catch (genErr: any) {
+        console.warn("Live AI Council generation fallback:", genErr.message);
+      }
+
+      // If AI output was valid JSON, use it. Otherwise use rich procedural deliberation
+      if (councilResult && councilResult.deliberations && councilResult.consensusSummary) {
+        return res.json({
+          success: true,
+          protocol,
+          agents,
+          deliberations: councilResult.deliberations,
+          consensusSummary: councilResult.consensusSummary,
+          isAiGenerated: true
+        });
+      }
+
+      // High-Fidelity Procedural Council Fallback
+      const topChoice = candidatePivots[0]?.title || "AI Solutions Architect";
+      const secondChoice = candidatePivots[1]?.title || "Strategic Technology Consultant";
+
+      return res.json({
+        success: true,
+        protocol,
+        agents,
+        isAiGenerated: false,
+        deliberations: [
+          {
+            agentId: "agent-strategist",
+            agentName: "Valen",
+            agentRole: "Chief Strategy Officer",
+            mbti: "ENTJ",
+            avatar: "👑",
+            stage: protocol === "scratchpad" ? "scratchpad_reflection" : (protocol === "blackboard" ? "blackboard_turn" : "independent_vote"),
+            scratchpad: protocol === "scratchpad" ? `Private note: User has ${resolvedType} cognitive profile. High executive capacity if operational friction is removed. Focus on high-barrier domains.` : "",
+            thoughtContent: `From a market-leverage perspective, "${topChoice}" offers the highest defensibility. ${playerName}'s ${resolvedType} cognitive foundation allows for rapid architectural mastery without getting bogged down in low-leverage execution.`,
+            recommendedPivot: topChoice,
+            confidenceScore: 94
+          },
+          {
+            agentId: "agent-analyst",
+            agentName: "Dr. Kaelen",
+            agentRole: "Principal Systems Architect",
+            mbti: "INTP",
+            avatar: "🔬",
+            stage: protocol === "scratchpad" ? "scratchpad_reflection" : (protocol === "blackboard" ? "blackboard_turn" : "independent_vote"),
+            scratchpad: protocol === "scratchpad" ? `Private note: Need to ensure skill acquisition timeline is realistic. ${resolvedType} strengths in analytical pattern synthesis match complex systems.` : "",
+            thoughtContent: `I evaluated the technical learning curve. While "${secondChoice}" is an easier lateral step, "${topChoice}" has a higher conceptual ceiling that will keep ${playerName} intellectually energized over a 5-year trajectory.`,
+            recommendedPivot: topChoice,
+            confidenceScore: 89
+          },
+          {
+            agentId: "agent-advocate",
+            agentName: "Lyra",
+            agentRole: "Ikigai & Human Harmony Catalyst",
+            mbti: "ENFP",
+            avatar: "✨",
+            stage: protocol === "scratchpad" ? "scratchpad_reflection" : (protocol === "blackboard" ? "blackboard_turn" : "independent_vote"),
+            scratchpad: protocol === "scratchpad" ? `Private note: Guarding against burnout. Must balance high-output ambition with autonomy and authentic creative expression.` : "",
+            thoughtContent: `I checked the Ikigai alignment scores. "${topChoice}" directly satisfies the user's top-tier intrinsic drivers. It gives ${playerName} autonomy and pride in craftsmanship while preventing repetitive operational burnout.`,
+            recommendedPivot: topChoice,
+            confidenceScore: 96
+          }
+        ],
+        consensusSummary: {
+          winningPivot: topChoice,
+          consensusStrength: 93,
+          synthesisNarrative: `The Multi-Agent Council reached unanimous agreement on "${topChoice}" for ${playerName}. The Strategist validated market leverage, the Systems Analyst confirmed cognitive feasibility, and the Human Catalyst verified deep Ikigai alignment.`,
+          actionableRoadmap: [
+            `Phase 1 (Weeks 1-4): Deep dive into core architectural patterns matching ${resolvedType} strengths.`,
+            `Phase 2 (Weeks 5-8): Build a public proof-of-concept project demonstrating end-to-end domain mastery.`,
+            `Phase 3 (Weeks 9-12): Target leadership and advisory opportunities capitalizing on your unique Ikigai intersection.`
+          ],
+          riskMitigation: [
+            "Set explicit weekly boundary buffers to prevent hyperfocus burnout.",
+            "Establish recurring peer review cadences to avoid theoretical isolation."
+          ]
+        }
+      });
+    } catch (err: any) {
+      console.error("Multi-Agent Council error:", err);
+      return res.status(500).json({
+        success: false,
+        error: err.message || "Failed to execute multi-agent council deliberation"
       });
     }
   });

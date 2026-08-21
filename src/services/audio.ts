@@ -178,6 +178,10 @@ class SoundEngine {
     }
   }
 
+  public playSuccess() {
+    this.playChime();
+  }
+
   public playVictory() {
     if (!this.enabled) return;
     try {

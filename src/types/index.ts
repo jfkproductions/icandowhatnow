@@ -4,7 +4,16 @@ export type IkigaiPillar = 'LOVE' | 'GOOD_AT' | 'PAID_FOR' | 'WORLD_NEEDS' | 'HA
 
 export type IkigaiQuadrant = 'PASSION' | 'PROFESSION' | 'VOCATION' | 'MISSION' | 'IKIGAI_NEXUS';
 
-export type GameLevel = 'HUB' | 'LEVEL1_PERSONALITY' | 'LEVEL2_IKIGAI' | 'LEVEL3_SYNTHESIS';
+export type GameLevel =
+  | 'HUB'
+  | 'LEVEL1_STORY'
+  | 'LEVEL2_ASSESSMENT'
+  | 'LEVEL3_IKIGAI'
+  | 'LEVEL4_ARCADE'
+  | 'LEVEL4_SYNTHESIS'
+  | 'LEVEL1_PERSONALITY'
+  | 'LEVEL2_IKIGAI'
+  | 'LEVEL3_SYNTHESIS';
 
 export type GameMode = 'PIVOT_30_40' | 'GENERAL_DISCOVERY';
 
@@ -228,6 +237,38 @@ export interface UserGameState {
   characterProfile: CharacterProfile;
   level1Completed: boolean;
   level2Completed: boolean;
+  level3Completed?: boolean;
+  level4Completed?: boolean;
+  level1StoryData?: {
+    choices: Record<string, 'A' | 'B'>;
+    customActions?: Record<string, string>;
+    relics: any[];
+    classId?: string;
+    completedAt?: string;
+  };
+  level2AssessmentData?: {
+    likertAnswers: number[];
+    verificationResult?: MBTIVerificationResult;
+    primingStyle?: string;
+    completedAt?: string;
+  };
+  level3IkigaiData?: {
+    loveTags: string[];
+    goodAtTags: string[];
+    paysTags: string[];
+    worldNeedsTags: string[];
+    hateAvoidTags: string[];
+    speedTapped: string[];
+    completedAt?: string;
+  };
+  level4ArcadeData?: {
+    roundsCompleted: number;
+    totalAnswers: number;
+    bestStreak: number;
+    totalScore: number;
+    strongestSignal: string;
+    completedAt?: string;
+  };
   currentLevel: GameLevel;
   aiConfig: AiConfig;
   personality: {
@@ -246,5 +287,4 @@ export interface UserGameState {
   customInputs: Record<IkigaiPillar, string[]>;
   soundEnabled: boolean;
 }
-
 

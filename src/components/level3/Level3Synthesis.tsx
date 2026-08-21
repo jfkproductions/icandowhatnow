@@ -22,8 +22,12 @@ import {
   RagDocumentChunk,
   ToolExecutionTrace
 } from '../../services/aiAgentEngine';
+import { MultiAgentCouncilModal } from './MultiAgentCouncilModal';
 import {
+  Users,
   ArrowLeft,
+  ArrowRight,
+  Check,
   Sparkles,
   Award,
   Compass,
@@ -81,6 +85,7 @@ export const Level3Synthesis: React.FC<Level3Props> = ({
   const [voiceAudioEnabled, setVoiceAudioEnabled] = useState(true);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isPipelineInspectorOpen, setIsPipelineInspectorOpen] = useState(false);
+  const [isCouncilModalOpen, setIsCouncilModalOpen] = useState(false);
 
   // Inspector telemetry state
   const [activeGatekeeper, setActiveGatekeeper] = useState<GatekeeperReport | null>(null);
@@ -253,6 +258,146 @@ export const Level3Synthesis: React.FC<Level3Props> = ({
             <Award className="w-4 h-4" />
             <span>Export Purpose Card</span>
           </button>
+        </div>
+      </div>
+
+      {/* AI Data Fidelity & Completeness Banner */}
+      <div className="rounded-2xl bg-[#111827] border border-slate-800 p-5 space-y-4 shadow-xl">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-5 h-5 text-amber-400" />
+            <div>
+              <h2 className="text-sm sm:text-base font-bold font-mono text-white uppercase tracking-wider">
+                Profile Status & AI Data Fidelity
+              </h2>
+              <p className="text-xs font-mono text-slate-400">
+                Synthesis is always accessible. Completing all 3 levels unlocks 100% precision in RAG embeddings and Council debates.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className={`text-xs font-mono font-bold px-3 py-1 rounded-full border ${
+              (state.level1Completed && state.level2Completed && state.level3Completed)
+                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                : 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+            }`}>
+              {Math.round(
+                (((state.level1Completed ? 1 : 0) +
+                  (state.level2Completed ? 1 : 0) +
+                  (state.level3Completed ? 1 : 0)) /
+                  3) *
+                  100
+              )}% Data Completeness
+            </span>
+          </div>
+        </div>
+
+        {/* 3 Level Status Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* Level 1 Status */}
+          <div className={`p-3.5 rounded-xl border flex flex-col justify-between space-y-2 ${
+            state.level1Completed
+              ? 'bg-[#1E293B] border-emerald-500/30 text-slate-200'
+              : 'bg-[#1E293B]/60 border-slate-800 text-slate-400'
+          }`}>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold font-mono text-white">01. Story Quest</span>
+              {state.level1Completed ? (
+                <span className="text-[10px] font-mono font-bold text-emerald-400 flex items-center gap-1 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/30">
+                  <Check className="w-3 h-3" /> Complete
+                </span>
+              ) : (
+                <span className="text-[10px] font-mono text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30">
+                  Pending
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] font-mono text-slate-400">
+              {state.level1Completed ? '16 narrative trials recorded with companion relics.' : '16 Cognitive dilemmas to establish your story archetype.'}
+            </p>
+            {!state.level1Completed && (
+              <button
+                onClick={() => {
+                  soundEngine.playPop();
+                  onSelectLevel('LEVEL1_STORY');
+                }}
+                className="mt-1 w-full py-1.5 px-2 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-300 border border-indigo-500/40 text-[11px] font-mono font-bold transition-all flex items-center justify-center gap-1"
+              >
+                <span>Play Level 1</span>
+                <ArrowRight className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+
+          {/* Level 2 Status */}
+          <div className={`p-3.5 rounded-xl border flex flex-col justify-between space-y-2 ${
+            state.level2Completed
+              ? 'bg-[#1E293B] border-emerald-500/30 text-slate-200'
+              : 'bg-[#1E293B]/60 border-slate-800 text-slate-400'
+          }`}>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold font-mono text-white">02. Official MBTI</span>
+              {state.level2Completed ? (
+                <span className="text-[10px] font-mono font-bold text-emerald-400 flex items-center gap-1 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/30">
+                  <Check className="w-3 h-3" /> Complete
+                </span>
+              ) : (
+                <span className="text-[10px] font-mono text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30">
+                  Pending
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] font-mono text-slate-400">
+              {state.level2Completed ? '60/60 Official scientific Likert answers scored.' : '60 scientific questions to calibrate exact 5D polarities.'}
+            </p>
+            {!state.level2Completed && (
+              <button
+                onClick={() => {
+                  soundEngine.playPop();
+                  onSelectLevel('LEVEL2_ASSESSMENT');
+                }}
+                className="mt-1 w-full py-1.5 px-2 rounded-lg bg-cyan-600/30 hover:bg-cyan-600/50 text-cyan-300 border border-cyan-500/40 text-[11px] font-mono font-bold transition-all flex items-center justify-center gap-1"
+              >
+                <span>Play Level 2</span>
+                <ArrowRight className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+
+          {/* Level 3 Status */}
+          <div className={`p-3.5 rounded-xl border flex flex-col justify-between space-y-2 ${
+            state.level3Completed
+              ? 'bg-[#1E293B] border-emerald-500/30 text-slate-200'
+              : 'bg-[#1E293B]/60 border-slate-800 text-slate-400'
+          }`}>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold font-mono text-white">03. Ikigai Matrix</span>
+              {state.level3Completed ? (
+                <span className="text-[10px] font-mono font-bold text-emerald-400 flex items-center gap-1 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/30">
+                  <Check className="w-3 h-3" /> Complete
+                </span>
+              ) : (
+                <span className="text-[10px] font-mono text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30">
+                  Pending
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] font-mono text-slate-400">
+              {state.level3Completed ? '4 Ikigai pillars & anti-burnout dealbreakers sorted.' : 'Sort Love, Good At, Paid For & World Needs.'}
+            </p>
+            {!state.level3Completed && (
+              <button
+                onClick={() => {
+                  soundEngine.playPop();
+                  onSelectLevel('LEVEL3_IKIGAI');
+                }}
+                className="mt-1 w-full py-1.5 px-2 rounded-lg bg-rose-600/30 hover:bg-rose-600/50 text-rose-300 border border-rose-500/40 text-[11px] font-mono font-bold transition-all flex items-center justify-center gap-1"
+              >
+                <span>Play Level 3</span>
+                <ArrowRight className="w-3 h-3" />
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -748,7 +893,7 @@ export const Level3Synthesis: React.FC<Level3Props> = ({
 
       {/* Top Matched Career Pivot Pathways */}
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-white uppercase tracking-tight flex items-center gap-2">
               <Briefcase className="w-5 h-5 text-indigo-400" />
@@ -758,9 +903,21 @@ export const Level3Synthesis: React.FC<Level3Props> = ({
               Ranked by 4-pillar quadrant synergies + [{resolvedMbti}] cognitive alignment
             </p>
           </div>
-          <span className="text-xs font-mono font-bold text-slate-400 bg-[#1E293B] px-3 py-1 rounded border border-slate-800 uppercase">
-            50+ Role Database
-          </span>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => {
+                soundEngine.playPop();
+                setIsCouncilModalOpen(true);
+              }}
+              className="px-3.5 py-1.5 rounded-xl text-xs font-mono font-bold uppercase bg-gradient-to-r from-indigo-600 via-purple-600 to-rose-600 hover:from-indigo-500 hover:to-rose-500 text-white shadow-md shadow-indigo-600/30 transition-all flex items-center gap-1.5"
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Summon AI Council (ETH Zurich MiT)</span>
+            </button>
+            <span className="text-xs font-mono font-bold text-slate-400 bg-[#1E293B] px-3 py-1.5 rounded-xl border border-slate-800 uppercase hidden md:inline">
+              50+ Role Database
+            </span>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -1099,6 +1256,23 @@ export const Level3Synthesis: React.FC<Level3Props> = ({
         latencyMs={lastLatencyMs}
         lastUserPrompt={userInput || "Career pivot query"}
         state={state}
+      />
+
+      {/* Multi-Agent AI Advisory Council Modal (ETH Zurich MiT Protocols) */}
+      <MultiAgentCouncilModal
+        isOpen={isCouncilModalOpen}
+        onClose={() => setIsCouncilModalOpen(false)}
+        state={state}
+        targetPivots={topCareers.map(c => ({
+          title: c.title,
+          matchScore: c.matchScore,
+          rationale: c.whyFits
+        }))}
+        onAdoptPivot={(pivotTitle) => {
+          setUserInput(`The AI Council recommended "${pivotTitle}" as my top trajectory. How should I execute Phase 1?`);
+          const chatBox = document.getElementById('ai-coach-section');
+          chatBox?.scrollIntoView({ behavior: 'smooth' });
+        }}
       />
     </div>
   );
