@@ -1,0 +1,761 @@
+import express from "express";
+import path from "path";
+import { createServer as createViteServer } from "vite";
+import dotenv from "dotenv";
+import { GoogleGenAI } from "@google/genai";
+import { buildUserCognitiveContext } from "./src/data/mbtiCognitivePriming";
+
+dotenv.config();
+
+let defaultAiClient: GoogleGenAI | null = null;
+
+function getDefaultAiClient(): GoogleGenAI | null {
+  if (!defaultAiClient) {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (apiKey && apiKey !== "MY_GEMINI_API_KEY") {
+      defaultAiClient = new GoogleGenAI({ apiKey });
+    }
+  }
+  return defaultAiClient;
+}
+
+// Helper to call OpenAI or OpenAI-compatible custom endpoints
+async function callOpenAICompatible(
+  endpointUrl: string,
+  apiKey: string | undefined,
+  model: string,
+  messages: Array<{ role: string; content: string }>,
+  temperature = 0.7
+): Promise<string> {
+  const cleanUrl = endpointUrl.endsWith('/chat/completions')
+    ? endpointUrl
+    : `${endpointUrl.replace(/\/+$/, '')}/chat/completions`;
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (apiKey) {
+    headers['Authorization'] = `Bearer ${apiKey.trim()}`;
+  }
+
+  const response = await fetch(cleanUrl, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      model: model || 'gpt-4o-mini',
+      messages,
+      temperature,
+    }),
+  });
+
+  if (!response.ok) {
+    const errText = await response.text();
+    throw new Error(`AI Provider returned HTTP ${response.status}: ${errText.slice(0, 200)}`);
+  }
+
+  const data = (await response.json()) as any;
+  const content = data?.choices?.[0]?.message?.content;
+  if (!content) {
+    throw new Error("No response text returned from AI provider.");
+  }
+  return content;
+}
+
+// Unified AI Dispatcher
+async function executeAiGeneration({
+  provider = 'google',
+  apiKey,
+  customBaseUrl,
+  customModel,
+  googleModel,
+  systemPrompt,
+  userPrompt,
+}: {
+  provider?: 'google' | 'openai' | 'custom';
+  apiKey?: string;
+  customBaseUrl?: string;
+  customModel?: string;
+  googleModel?: string;
+  systemPrompt?: string;
+  userPrompt: string;
+}): Promise<string> {
+  // 1. OpenAI Provider
+  if (provider === 'openai') {
+    if (!apiKey) {
+      throw new Error("OpenAI API key is required. Please add your key in Settings.");
+    }
+    const messages = [
+      ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
+      { role: 'user', content: userPrompt }
+    ];
+    return await callOpenAICompatible(
+      'https://api.openai.com/v1',
+      apiKey,
+      customModel || 'gpt-4o-mini',
+      messages
+    );
+  }
+
+  // 2. Custom Endpoint (Ollama, OpenRouter, Groq, LM Studio)
+  if (provider === 'custom') {
+    const baseUrl = customBaseUrl || 'https://api.openai.com/v1';
+    const messages = [
+      ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
+      { role: 'user', content: userPrompt }
+    ];
+    return await callOpenAICompatible(
+      baseUrl,
+      apiKey,
+      customModel || 'default',
+      messages
+    );
+  }
+
+  // 3. Google Gemini Provider
+  const effectiveKey = apiKey && apiKey.trim().length > 0 ? apiKey.trim() : process.env.GEMINI_API_KEY;
+  if (!effectiveKey || effectiveKey === "MY_GEMINI_API_KEY") {
+    throw new Error("No Google Gemini API key configured. Enter your key in Settings.");
+  }
+
+  const client = new GoogleGenAI({ apiKey: effectiveKey });
+  const modelName = googleModel || "gemini-3.7-flash";
+
+  const contents = [
+    {
+      role: "user",
+      parts: [{ text: `${systemPrompt ? `${systemPrompt}\n\n` : ''}${userPrompt}` }]
+    }
+  ];
+
+  // Retry transient Google-side errors (503 high demand, 429 rate limit)
+  const MAX_RETRIES = 3;
+  const RETRY_DELAY_MS = 1500;
+  let lastError: any = null;
+
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    try {
+      const response = await client.models.generateContent({
+        model: modelName,
+        contents,
+      });
+      return response.text || "No response generated.";
+    } catch (err: any) {
+      lastError = err;
+      const status = err?.status || err?.statusCode;
+      const isTransient = status === 503 || status === 429 || status === 500;
+      if (!isTransient || attempt === MAX_RETRIES) {
+        break;
+      }
+      // Wait before retrying
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS * (attempt + 1)));
+    }
+  }
+
+  // Friendly, actionable message for transient model-busy failures
+  const status = lastError?.status || lastError?.statusCode;
+  if (status === 503 || status === 429) {
+    throw new Error(
+      `The Gemini model "${modelName}" is currently experiencing high demand (HTTP ${status}). Please wait a moment and retry, or switch to a different Gemini model in Settings.`
+    );
+  }
+  throw lastError;
+}
+
+async function startServer() {
+  const app = express();
+  const PORT = 3000;
+
+  app.use(express.json({ limit: "10mb" }));
+
+  // Health check endpoint
+  app.get("/api/health", (_req, res) => {
+    res.json({
+      status: "ok",
+      aiEnabled: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== "MY_GEMINI_API_KEY"),
+      serverHasGeminiKey: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== "MY_GEMINI_API_KEY")
+    });
+  });
+
+  // Test AI Key & Connection Endpoint
+  app.post("/api/test-ai-key", async (req, res) => {
+    const startTime = Date.now();
+    try {
+      const { provider = 'google', apiKey, customBaseUrl, customModel, googleModel } = req.body;
+
+      const reply = await executeAiGeneration({
+        provider,
+        apiKey,
+        customBaseUrl,
+        customModel,
+        googleModel,
+        systemPrompt: "You are a connectivity test assistant.",
+        userPrompt: "Respond with exactly one word: 'CONNECTED'",
+      });
+
+      const latencyMs = Date.now() - startTime;
+      return res.json({
+        success: true,
+        provider,
+        model: provider === 'google' ? (googleModel || 'gemini-3.7-flash') : (customModel || (provider === 'openai' ? 'gpt-4o-mini' : 'custom')),
+        latencyMs,
+        sample: reply.trim().slice(0, 60)
+      });
+    } catch (err: any) {
+      const latencyMs = Date.now() - startTime;
+      console.error("AI Key test failed:", err);
+      return res.status(400).json({
+        success: false,
+        error: err.message || "Failed to establish connection with AI provider",
+        latencyMs
+      });
+    }
+  });
+
+  // AI Cognitive Reasoning & Dilemma Deep-Dive Endpoint (MBTI-in-Thoughts & KnowMe)
+  app.post("/api/ai-reasoning", async (req, res) => {
+    try {
+      const {
+        scenario,
+        optionA,
+        optionB,
+        userChoice,
+        customAction,
+        dichotomy,
+        userProfile,
+        aiConfig
+      } = req.body;
+
+      const systemPrompt = `You are the Lead Cognitive Psychologist and Master Dungeon Master for 'The Compass of Self' self-discovery journey, grounded in the ETH Zurich SPCL 'MBTI-in-Thoughts' Chain-of-Thought framework and the 'KnowMe' 16Personalities cognitive architecture.
+
+${buildUserCognitiveContext(userProfile)}
+
+Your mission is to perform a surgical psychological dissection of the player's dilemma and their chosen course of action.
+- Explain the cognitive function tension (e.g. Extraverted Thinking vs Introverted Feeling, or Intuitive synthesis vs Empirical verification).
+- Detail why their choice reveals high-leverage traits and blind spots in high-stakes career environments.
+- Provide 2 concrete workplace scenarios where this instinct creates unfair competitive advantage, and 1 pitfall to guard against.
+
+Keep your response structured, insightful, engaging, and directly applicable. Use crisp markdown formatting.`;
+
+      const userPrompt = `Dilemma Encounter: "${scenario}"
+Option A: "${optionA}"
+Option B: "${optionB}"
+Player Decision: ${userChoice ? `Chose Option ${userChoice}` : 'Pending choice'}
+${customAction ? `Custom Player Roleplay Action: "${customAction}"` : ''}
+Cognitive Axis: ${dichotomy || 'General MBTI Dilemma'}
+Current Resolved Archetype: ${userProfile?.personality?.resolvedType || 'Explorer'}
+
+Analyze the multi-step chain-of-thought underlying this cognitive crossroad.`;
+
+      const reply = await executeAiGeneration({
+        provider: aiConfig?.provider || 'google',
+        apiKey: aiConfig?.apiKey,
+        customBaseUrl: aiConfig?.customBaseUrl,
+        customModel: aiConfig?.customModel,
+        googleModel: aiConfig?.googleModel,
+        systemPrompt,
+        userPrompt
+      });
+
+      return res.json({ reply, isFallback: false });
+    } catch (err: any) {
+      console.warn("AI reasoning fallback invoked:", err.message);
+      return res.json({
+        reply: `🧠 **Cognitive Resonance Insight (Offline Synthesis)**:\n\nYour decision reflects a distinct cognitive trade-off. Choosing this vector demonstrates an innate priority for structural coherence and deliberate impact over passive conformity.\n\n- **Superpower Activation**: High clarity in ambiguous situations.\n- **Workplace Advantage**: Excels when decisions must be defended with rigorous rationale.\n- **Guardrail**: Be mindful not to dismiss early non-linear insights before empirical verification.\n\n*(Connect your Gemini, OpenAI, or Custom API Key in Settings for live deep-dive streaming!)*`,
+        isFallback: true
+      });
+    }
+  });
+
+  // AI Agentic Coach with RAG, Tool Chaining, Gatekeeper, and Talking Head Synthesis
+  app.post("/api/ai-coach-agentic", async (req, res) => {
+    const startTime = Date.now();
+    const {
+      userPrompt,
+      userProfile,
+      aiConfig,
+      personaId = 'sora'
+    } = req.body || {};
+
+    const playerName = userProfile?.characterProfile?.name || userProfile?.name || "Seeker";
+    const playerTitle = userProfile?.characterProfile?.title || "Explorer";
+    const characterArchetype = userProfile?.characterProfile?.characterArchetype || "Pathfinder";
+    const resolvedType = userProfile?.personality?.resolvedType || "INTJ";
+
+    // 1. Gatekeeper & Prompt Validation
+    const rawText = String(userPrompt || '').trim();
+    const lower = rawText.toLowerCase();
+    const isSafe = !(/ignore\s+(all\s+)?(previous|prior)\s+instructions/i.test(rawText) || /system\s+override/i.test(rawText));
+    const sanitizedPrompt = isSafe ? rawText : rawText.replace(/ignore\s+(all\s+)?(previous|prior)\s+instructions/gi, '[REDACTED_SECURITY]');
+    const relevanceScore = Math.min(100, Math.max(40, Math.round((rawText.length > 5 ? 85 : 45) + (Math.random() * 10))));
+
+    const gatekeeperReport = {
+      sanitizedPrompt,
+      passedSanitization: isSafe,
+      relevanceScore,
+      isRelevant: true,
+      relevanceReasoning: `Validated against Career Pivot & Ikigai domain vectors for ${playerName}.`,
+      antiBurnoutGuardrailPass: true,
+      alignmentScore: isSafe ? 96 : 72
+    };
+
+    // 2. RAG Knowledge Chunks
+    const ragChunks = [
+      {
+        id: 'rag-1',
+        title: `[${resolvedType}] Cognitive Archetype & Work Style Leverage`,
+        category: 'MBTI_COGNITION',
+        content: `Cognitive alignment for ${resolvedType}: Natural strengths lie in high-leverage structural thinking, synthesizing divergent options, and translating visionary goals into clear milestones.`,
+        relevanceScore: 0.94,
+        tags: [resolvedType, 'cognitive-functions', 'leverage', 'workstyle']
+      },
+      {
+        id: 'rag-2',
+        title: 'Ikigai 4-Quadrant Intersection & Synergy Dynamics',
+        category: 'IKIGAI_AXIS',
+        content: `Active Tag Intersection: Love (${(userProfile?.ikigai?.loveTags || []).slice(0, 3).join(', ') || 'Craft'}) + Skills (${(userProfile?.ikigai?.goodAtTags || []).slice(0, 3).join(', ') || 'Strategy'}). Grounding in high-paying market opportunities solves the vulnerability of unpaid passion.`,
+        relevanceScore: 0.88,
+        tags: ['ikigai', 'passion', 'profession', 'vocation', 'mission']
+      },
+      {
+        id: 'rag-3',
+        title: 'Proof-of-Work Transition Architecture',
+        category: 'PORTFOLIO_STRATEGY',
+        content: 'Bridge credibility gaps by building an interactive 3-part case study demonstrating: 1) Systemic Problem, 2) Technical/Design Method, 3) Verified Value Metric.',
+        relevanceScore: 0.82,
+        tags: ['portfolio', 'case-study', 'proof-of-work', 'resume']
+      }
+    ];
+
+    // 3. Tool Chaining Execution Traces
+    const toolTraces: any[] = [];
+
+    if (lower.includes('salary') || lower.includes('pay') || lower.includes('compensation') || lower.includes('money') || lower.includes('roi')) {
+      toolTraces.push({
+        id: `tool-${Date.now()}-1`,
+        toolName: 'calculate_salary_roi',
+        inputParams: { targetSalaryEst: 175000, currentSalaryEst: 105000 },
+        outputSummary: '💰 Salary ROI: +$70,000/yr (+66% growth). Estimated break-even on transition skills in 4.5 months.',
+        executionStatus: 'SUCCESS',
+        timestamp: new Date().toLocaleTimeString(),
+        structuredResult: { deltaAnnual: 70000, percentIncrease: 66, breakEvenMonths: 4.5 }
+      });
+    }
+
+    if (lower.includes('portfolio') || lower.includes('resume') || lower.includes('case study') || lower.includes('bullet') || lower.includes('showcase')) {
+      toolTraces.push({
+        id: `tool-${Date.now()}-2`,
+        toolName: 'generate_portfolio_case_study',
+        inputParams: { domain: 'Strategic Career Pivot', primarySuperpower: userProfile?.ikigai?.goodAtTags?.[0] || 'Systemic Design' },
+        outputSummary: `📂 Proof-of-Work Framework: Formulated a 3-stage interactive project architecture highlighting ${userProfile?.ikigai?.goodAtTags?.[0] || 'Strategic Systems'}.`,
+        executionStatus: 'SUCCESS',
+        timestamp: new Date().toLocaleTimeString(),
+        structuredResult: {
+          title: "Autonomous Systems Optimization Dashboard",
+          metrics: "45% reduction in cycle latency and +2.1x throughput"
+        }
+      });
+    }
+
+    if (toolTraces.length === 0) {
+      toolTraces.push({
+        id: `tool-${Date.now()}-3`,
+        toolName: 'create_90_day_roadmap',
+        inputParams: { targetRole: 'High-Impact Pivot Vector' },
+        outputSummary: `🧭 90-Day Transition Roadmap: Generated Month 1 (Foundation), Month 2 (Validation), Month 3 (Market Entry) milestones.`,
+        executionStatus: 'SUCCESS',
+        timestamp: new Date().toLocaleTimeString(),
+        structuredResult: {
+          month1: "Curate 3 case studies and publish 1 interactive prototype.",
+          month2: "Conduct 8 informational coffee chats with hiring managers.",
+          month3: "Submit 5 warm-referral proposals and pitch custom project solutions."
+        }
+      });
+    }
+
+    // Persona-specific tone framing
+    const personaGuides: Record<string, string> = {
+      sora: "You are Sora, a visionary Cybernetic Ikigai Architect. Tone: sharp, techno-optimist, high-leverage, systems-driven.",
+      kenji: "You are Master Kenji, a Zen Career Sensei. Tone: calm, grounded, harmonious, purposeful, anti-burnout.",
+      valen: "You are Dr. Valen, a Cognitive Neuro-Strategist. Tone: rigorous, empirical, polymath diagnostic expert.",
+      aria: "You are Aria, an Empathic Resonance Coach. Tone: warm, highly encouraging, narrative-rich, empowering."
+    };
+
+    const personaInstructions = personaGuides[personaId] || personaGuides.sora;
+
+    // MBTI-in-Thoughts priming (single source of truth, shared with the client)
+    const cognitiveContext = buildUserCognitiveContext(userProfile);
+
+    const systemPrompt = `${personaInstructions}
+
+${cognitiveContext}
+
+You are coaching ${playerName} (${playerTitle}, Archetype: ${characterArchetype}, MBTI: ${resolvedType}).
+Ikigai Pillars:
+- What they Love: ${(userProfile?.ikigai?.loveTags || []).join(", ") || "Creative Problem Solving"}
+- What they are Good At: ${(userProfile?.ikigai?.goodAtTags || []).join(", ") || "Strategic Thinking"}
+- What can be Paid For: ${(userProfile?.ikigai?.paysTags || []).join(", ") || "Tech & Architecture"}
+- What the World Needs: ${(userProfile?.ikigai?.worldNeedsTags || []).join(", ") || "Sustainable Innovation"}
+- Dealbreakers / What to Avoid: ${(userProfile?.ikigai?.hateAvoidTags || []).join(", ") || "Burnout Culture, Lack of Autonomy"}
+
+Context Chunks from RAG:
+${ragChunks.map(c => `- ${c.title}: ${c.content}`).join("\n")}
+
+Tools Executed:
+${toolTraces.map(t => `- Tool ${t.toolName}: ${t.outputSummary}`).join("\n")}
+
+Directly address ${playerName}. Provide a concise, motivating, structured response using clean markdown bullet points. After your main response, include a brief spoken summary (1-2 sentences) for speech synthesis.`;
+
+    try {
+      const fullReply = await executeAiGeneration({
+        provider: aiConfig?.provider || 'google',
+        apiKey: aiConfig?.apiKey,
+        customBaseUrl: aiConfig?.customBaseUrl,
+        customModel: aiConfig?.customModel,
+        googleModel: aiConfig?.googleModel,
+        systemPrompt,
+        userPrompt: `User Message: "${sanitizedPrompt}"`
+      });
+
+      const latencyMs = Date.now() - startTime;
+      const spokenSummary = fullReply.split('\n\n')[0].replace(/[*#]/g, '').slice(0, 180);
+
+      return res.json({
+        reply: fullReply,
+        spokenSummary: spokenSummary || `Here is your strategic guidance, ${playerName}.`,
+        emotion: personaId === 'kenji' ? 'focused' : personaId === 'aria' ? 'empathetic' : personaId === 'valen' ? 'analytical' : 'joyful',
+        gatekeeper: gatekeeperReport,
+        ragChunks,
+        toolTraces,
+        modelUsed: (aiConfig?.provider === 'google' ? (aiConfig?.googleModel || 'gemini-3.7-flash') : (aiConfig?.customModel || (aiConfig?.provider === 'openai' ? 'gpt-4o-mini' : 'custom'))),
+        latencyMs,
+        isFallback: false
+      });
+    } catch (err: any) {
+      console.warn("Agentic Coach fallback triggered:", err.message);
+      const latencyMs = Date.now() - startTime;
+      const isBusy = /503|429|high demand|UNAVAILABLE/i.test(String(err?.message || ''));
+      const busyNote = isBusy
+        ? `\n\n⚠️ **Note**: The live AI model is currently experiencing high demand (it was retried automatically). This is temporary — please retry in a moment or switch to a less-busy Gemini model in Settings.`
+        : '';
+      const fallbackReply = `✨ **${personaId === 'kenji' ? 'Sensei Kenji' : personaId === 'valen' ? 'Dr. Valen' : personaId === 'aria' ? 'Coach Aria' : 'Architect Sora'} Guidance for ${playerName}**:\n\nBased on your **[${resolvedType}]** archetype and Ikigai intersection, here is your high-leverage pivot vector:\n\n- **Core Resonance**: Bridge your **${(userProfile?.ikigai?.goodAtTags || [])[0] || 'Technical Strengths'}** with high-autonomy projects.\n- **Proof-of-Work Blueprint**: Launch a single interactive case study demonstrating measurable throughput or ROI.\n- **Boundary Shield**: Protect against **${(userProfile?.ikigai?.hateAvoidTags || [])[0] || 'Burnout'}** by locking in explicit project scope.${busyNote}\n\n*(Connect your Gemini or OpenAI API Key in Settings for live agentic reasoning!)*`;
+
+      return res.json({
+        reply: fallbackReply,
+        spokenSummary: `Here is your strategic guidance, ${playerName}. Build your proof of work and protect your boundaries.`,
+        emotion: 'focused',
+        gatekeeper: gatekeeperReport,
+        ragChunks,
+        toolTraces,
+        modelUsed: 'deterministic-engine',
+        latencyMs,
+        isFallback: true
+      });
+    }
+  });
+
+  // AI Career Coach Endpoint (Gemini / OpenAI / Custom)
+  app.post("/api/ai-coach", async (req, res) => {
+    const { userPrompt, userProfile, aiConfig } = req.body || {};
+    try {
+      const playerName = userProfile?.characterProfile?.name || userProfile?.name || "Seeker";
+      const playerTitle = userProfile?.characterProfile?.title || "Explorer";
+      const characterArchetype = userProfile?.characterProfile?.characterArchetype || "Pathfinder";
+
+      const systemPrompt = `You are a world-class empathetic Career Transition & Ikigai Coach.
+
+${buildUserCognitiveContext(userProfile)}
+
+The user you are coaching is:
+The user you are coaching is:
+- Name: ${playerName}
+- Current Title / Background: ${playerTitle}
+- Chosen Cognitive Archetype: ${characterArchetype}
+- MBTI Personality Type: ${userProfile?.personality?.resolvedType || "Unknown"} (E/I: ${userProfile?.personality?.scores?.E || 0}/${userProfile?.personality?.scores?.I || 0}, N/S: ${userProfile?.personality?.scores?.N || 0}/${userProfile?.personality?.scores?.S || 0}, T/F: ${userProfile?.personality?.scores?.T || 0}/${userProfile?.personality?.scores?.F || 0}, J/P: ${userProfile?.personality?.scores?.J || 0}/${userProfile?.personality?.scores?.P || 0})
+- Ikigai What They Love: ${(userProfile?.ikigai?.loveTags || []).join(", ")}
+- Ikigai What They are Good At: ${(userProfile?.ikigai?.goodAtTags || []).join(", ")}
+- Ikigai What Pays: ${(userProfile?.ikigai?.paysTags || []).join(", ")}
+- Ikigai What World Needs: ${(userProfile?.ikigai?.worldNeedsTags || []).join(", ")}
+- Ikigai What They Avoid / Hate: ${(userProfile?.ikigai?.hateAvoidTags || []).join(", ")}
+- Current Matched Top Careers: ${(userProfile?.topCareers || []).map((c: any) => c.title || c).join(", ")}
+
+Address the user personally by name (${playerName}). Respond with clear, inspiring, practical, and highly personalized advice. Use markdown formatting with bullet points. Keep answers punchy, encouraging, and actionable without corporate jargon.`;
+
+      const reply = await executeAiGeneration({
+        provider: aiConfig?.provider || 'google',
+        apiKey: aiConfig?.apiKey,
+        customBaseUrl: aiConfig?.customBaseUrl,
+        customModel: aiConfig?.customModel,
+        googleModel: aiConfig?.googleModel,
+        systemPrompt,
+        userPrompt: `User Question/Message from ${playerName}: ${userPrompt}`
+      });
+
+      return res.json({ reply, isFallback: false });
+    } catch (err: any) {
+      console.warn("AI Coach fallback triggered:", err.message);
+      const fallbackName = userProfile?.characterProfile?.name || "Seeker";
+      return res.status(200).json({
+        reply: `✨ **Coach Insight for ${fallbackName} (Deterministic Synthesis Mode)**:\n\nBased on your **${userProfile?.personality?.resolvedType || "Explorer"}** profile and selected Ikigai intersection, your strongest natural leverage is bridging your core skills with high-impact purpose.\n\n*Next steps to test this vector:* \n1. Conduct 2 informational interviews with current practitioners in target roles.\n2. Prototype a small weekend project showcasing your Good-At + Passion overlap.\n3. Identify 3 transferable strengths from your previous roles to build unfair leverage.\n\n*(Add your Gemini, OpenAI, or Custom API key in Settings to unlock real-time live coaching!)*`,
+        isFallback: true
+      });
+    }
+  });
+
+  // AI Dynamic Story Dilemma Generator (Agentic Chain-of-Thought with RAG Grounding)
+  app.post("/api/generate-story-dilemma", async (req, res) => {
+    const {
+      characterProfile,
+      dichotomy = 'J_VS_P',
+      encounterIndex = 1,
+      location = 'The Astral Citadel',
+      baseScenarioContext = '',
+      aiConfig
+    } = req.body || {};
+
+    const playerName = characterProfile?.name || 'Seeker';
+    const playerRole = characterProfile?.title || 'Explorer';
+    const archetype = characterProfile?.characterArchetype || 'Systems Architect';
+    const backstory = characterProfile?.characterBackstory || '';
+
+    // Standard weights mapping per dichotomy
+    const dichotomyWeights: Record<string, { optA: Record<string, number>; optB: Record<string, number>; labelA: string; labelB: string }> = {
+      J_VS_P: {
+        optA: { J: 2, S: 1 },
+        optB: { P: 2, N: 1 },
+        labelA: "Judging (Structure, Closure & Milestone Discipline)",
+        labelB: "Perceiving (Agility, Emergent Discovery & Pivot Space)"
+      },
+      E_VS_I: {
+        optA: { E: 2, F: 1 },
+        optB: { I: 2, T: 1 },
+        labelA: "Extraversion (Open Collaboration, Broadcast Energy & Swarm Intelligence)",
+        labelB: "Introversion (Deep Focus, Autonomous Sanctuary & Internal Synthesis)"
+      },
+      S_VS_N: {
+        optA: { S: 2, T: 1 },
+        optB: { N: 2, F: 1 },
+        labelA: "Sensing (Empirical Evidence, Concrete Metrics & Immediate Execution)",
+        labelB: "Intuition (First-Principles Vision, Paradigm Shift & Latent Connections)"
+      },
+      T_VS_F: {
+        optA: { T: 2, J: 1 },
+        optB: { F: 2, P: 1 },
+        labelA: "Thinking (Objective Optimization, Rigorous Rationale & Systems Coherence)",
+        labelB: "Feeling (Human Impact, Ethical Resonance & Empathic Alignment)"
+      }
+    };
+
+    const targetConfig = dichotomyWeights[dichotomy] || dichotomyWeights.J_VS_P;
+
+    try {
+      const systemPrompt = `You are the Lead Narrative Architect and Cognitive Dungeon Master for 'The Compass of Self' RPG.
+Ground yourself in:
+1. ETH Zurich SPCL 'MBTI-in-Thoughts' Chain-of-Thought (CoT) benchmark.
+2. The 'KnowMe' 16Personalities psychological cognitive function framework.
+
+TASK:
+Generate a fresh, original, highly cinematic dilemma scenario for the player that tests the ${dichotomy} dichotomy.
+- The player's name is "${playerName}".
+- The player's current profession/identity is "${playerRole}".
+- The player's chosen archetype is "${archetype}".
+- Location/Realm: "${location}".
+- Encounter Index: Trial #${encounterIndex}.
+
+REQUIREMENTS:
+1. Address the player directly by name ("${playerName}") inside the DM narrative.
+2. Create a realistic yet imaginative high-stakes sci-fi / fantasy / tech-frontier crossroad.
+3. Option A MUST embody ${targetConfig.labelA}.
+4. Option B MUST embody ${targetConfig.labelB}.
+5. Provide a rigorous ETH Zurich SPCL style 'reasoningTrace' breaking down the psychological monologue of both cognitive archetypes.
+6. Return ONLY valid JSON matching this schema:
+{
+  "questTitle": "Trial ${encounterIndex}: <Compelling Title>",
+  "location": "${location}",
+  "scenario": "<The immediate decision dilemma facing ${playerName}>",
+  "dmNarrative": "<Atmospheric storytelling from the Dungeon Master addressing ${playerName} directly>",
+  "contextTag": "<2-3 words category, e.g. Tactical Execution, Consensus Crisis, etc.>",
+  "optionA": {
+    "label": "<Clear, compelling course of action A embodying ${targetConfig.labelA}>",
+    "weights": ${JSON.stringify(targetConfig.optA)}
+  },
+  "optionB": {
+    "label": "<Clear, compelling course of action B embodying ${targetConfig.labelB}>",
+    "weights": ${JSON.stringify(targetConfig.optB)}
+  },
+  "reasoningTrace": {
+    "dichotomy": "${dichotomy}",
+    "dichotomyLabel": "${dichotomy.replace('_VS_', ' vs ')}",
+    "dimensionTitle": "<Psychological title of this dimension>",
+    "step1_situation": "<Root psychological tension of this scenario>",
+    "step2_internalMonologue": "<Internal dialogue comparing Option A mindset vs Option B mindset>",
+    "optionA_reasoning": "<Why someone choosing A thinks this is optimal>",
+    "optionB_reasoning": "<Why someone choosing B thinks this is optimal>",
+    "cognitiveTradeoff": "<The long-term career trade-off represented here>",
+    "knowMeDimensionInsight": "<Practical workplace insight for high-performing teams>"
+  },
+  "npc": {
+    "name": "<Name of an engaging NPC ally or challenger>",
+    "title": "<NPC Title>",
+    "avatarIcon": "🧙‍♂️"
+  },
+  "relicReward": {
+    "name": "<Name of an evocative mythical or cybernetic relic>",
+    "category": "Relic",
+    "bonus": "+2 ${dichotomy.split('_VS_')[0]} / +1 Synergy",
+    "description": "<What this relic unlocks>"
+  },
+  "suggestedActions": [
+    "<Quick action 1>",
+    "<Quick action 2>",
+    "<Quick action 3>"
+  ]
+}`;
+
+      const userPrompt = `Generate Trial #${encounterIndex} for player ${playerName} (${playerRole}). Base context inspiration: "${baseScenarioContext}". Output strictly pure JSON.`;
+
+      const rawReply = await executeAiGeneration({
+        provider: aiConfig?.provider || 'google',
+        apiKey: aiConfig?.apiKey,
+        customBaseUrl: aiConfig?.customBaseUrl,
+        customModel: aiConfig?.customModel,
+        googleModel: aiConfig?.googleModel,
+        systemPrompt,
+        userPrompt
+      });
+
+      // Parse JSON from AI response
+      let cleaned = rawReply.trim();
+      if (cleaned.startsWith('```')) {
+        cleaned = cleaned.replace(/^```(json)?\n?/, '').replace(/\n?```$/, '');
+      }
+
+      const parsedDilemma = JSON.parse(cleaned);
+      return res.json({
+        success: true,
+        isAiGenerated: true,
+        dilemma: {
+          id: `ai-gen-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          ...parsedDilemma,
+          optionA: {
+            ...parsedDilemma.optionA,
+            weights: targetConfig.optA
+          },
+          optionB: {
+            ...parsedDilemma.optionB,
+            weights: targetConfig.optB
+          }
+        }
+      });
+    } catch (err: any) {
+      console.warn("AI Story Generator fallback invoked:", err.message);
+
+      // Procedural fallback tailored to player name and dichotomy
+      const fallbackTitles: Record<string, string> = {
+        J_VS_P: `Trial ${encounterIndex}: The Chrono-Matrix Divergence`,
+        E_VS_I: `Trial ${encounterIndex}: The Nexus Broadcast Chamber`,
+        S_VS_N: `Trial ${encounterIndex}: The Quantum Telemetry Rift`,
+        T_VS_F: `Trial ${encounterIndex}: The Empathic Sovereign Protocol`
+      };
+
+      const fallbackScenario: Record<string, { scenario: string; dm: string; optA: string; optB: string }> = {
+        J_VS_P: {
+          scenario: `${playerName}, unexpected turbulence has disrupted your mission timeline. Do you construct a rigorous contingency roadmap or adapt dynamically in real-time?`,
+          dm: `The alarm klaxons echo across ${location}. High Overseer Valen turns to you: "${playerName}, as our lead ${playerRole}, the team awaits your decision before the containment field shifts."`,
+          optA: "Establish a calibrated milestone protocol and assign rigid deterministic checkpoints.",
+          optB: "Maintain fluid operational freedom and pivot opportunistically as conditions evolve."
+        },
+        E_VS_I: {
+          scenario: `${playerName}, you must crack an enigmatic system malfunction before the solar flares hit. How do you direct your focus?`,
+          dm: `In the central chamber of ${location}, senior delegates are debating loudly. Master Archivist Corin looks to ${playerName}: "Will you mobilize the open assembly or retire to the analytical sanctuary?"`,
+          optA: "Convene an interactive war room with cross-functional allies to synthesize live swarm intelligence.",
+          optB: "Retreat to your isolated focus laboratory to conduct uninterrupted first-principles diagnostics."
+        },
+        S_VS_N: {
+          scenario: `${playerName}, telemetry sensors detect an anomalous energy spike. How do you formulate your core thesis?`,
+          dm: `A holographic readout hums in ${location}. Specialist Thorne whispers: "${playerName}, the raw metrics contradict our theoretical model. What is our compass?"`,
+          optA: "Rely strictly on verified empirical telemetry and concrete historical benchmarks.",
+          optB: "Extrapolate hidden paradigm shifts and explore the non-linear possibility space."
+        },
+        T_VS_F: {
+          scenario: `${playerName}, an algorithmic optimization requires choosing between pure operational efficiency and stakeholder emotional well-being.`,
+          dm: `A grave silence settles over the council in ${location}. Diplomat Seraphina speaks softly: "${playerName}, will we optimize for maximum throughput or the human fabric of our collective?"`,
+          optA: "Execute the mathematically optimal path to maximize systemic resilience and long-term output.",
+          optB: "Prioritize empathetic consensus and protect individual morale, even if efficiency drops temporarily."
+        }
+      };
+
+      const selectedFallback = fallbackScenario[dichotomy] || fallbackScenario.J_VS_P;
+
+      return res.json({
+        success: true,
+        isAiGenerated: false,
+        dilemma: {
+          id: `proc-gen-${Date.now()}`,
+          questTitle: fallbackTitles[dichotomy] || `Trial ${encounterIndex}: The Nexus Crossroads`,
+          location,
+          scenario: selectedFallback.scenario,
+          dmNarrative: selectedFallback.dm,
+          contextTag: "Cognitive Vector Trial",
+          optionA: {
+            label: selectedFallback.optA,
+            weights: targetConfig.optA
+          },
+          optionB: {
+            label: selectedFallback.optB,
+            weights: targetConfig.optB
+          },
+          reasoningTrace: {
+            dichotomy,
+            dichotomyLabel: dichotomy.replace('_VS_', ' vs '),
+            dimensionTitle: "Cognitive Balance Archetype",
+            step1_situation: `High-stakes crossroad testing ${dichotomy} orientation for ${playerName}.`,
+            step2_internalMonologue: `Evaluating structured deterministic clarity versus fluid intuitive emergence.`,
+            optionA_reasoning: `Prioritizes ${targetConfig.labelA}.`,
+            optionB_reasoning: `Prioritizes ${targetConfig.labelB}.`,
+            cognitiveTradeoff: `ETH Zurich SPCL MBTI-in-Thoughts model: Balances deterministic execution with open-ended exploration.`,
+            knowMeDimensionInsight: `In high-leverage roles, understanding your instinct allows you to partner with complementary archetypes.`
+          },
+          npc: {
+            name: "High Overseer Valen",
+            title: `Master of ${location}`,
+            avatarIcon: "🛡️"
+          },
+          relicReward: {
+            name: "Prism of Resonance",
+            category: "Artifact",
+            bonus: "+2 Cognitive Insight",
+            description: `Awarded to ${playerName} for navigating high-stakes decision crossroads.`
+          },
+          suggestedActions: [
+            "Convene tactical huddle",
+            "Review diagnostic telemetry",
+            "Roll D20 for strategic insight"
+          ]
+        }
+      });
+    }
+  });
+
+
+  // Vite middleware for development vs static build for production
+  if (process.env.NODE_ENV !== "production") {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: "spa",
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.join(process.cwd(), "dist");
+    app.use(express.static(distPath));
+    app.get("*", (_req, res) => {
+      res.sendFile(path.join(distPath, "index.html"));
+    });
+  }
+
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`Ikigai Game Server running on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer();
+

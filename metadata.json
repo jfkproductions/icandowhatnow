@@ -1,0 +1,6 @@
+{
+  "name": "Ikigai & Personality Discovery Game",
+  "description": "An interactive, gamified self-discovery experience combining personality quest scenario cards and multi-pillar Ikigai card sorting to reveal your core identities and career pivot roadmap.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
