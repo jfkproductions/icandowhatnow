@@ -1,11 +1,26 @@
 import express from "express";
 import path from "path";
+import { existsSync } from "fs";
+import { execFile } from "child_process";
+import { promisify } from "util";
 import { createServer as createViteServer } from "vite";
 import dotenv from "dotenv";
 import { GoogleGenAI } from "@google/genai";
 import { buildUserCognitiveContext } from "./src/data/mbtiCognitivePriming";
+import {
+  buildLevel2ResultVideoRequest,
+  getOfflineLevel2Summary
+} from "./src/services/level2ResultVideo";
+import {
+  buildDossierCareerPrompt,
+  buildPersonalityDossierRequest,
+  getFallbackDossierCareers,
+  parseDossierCareers
+} from "./src/services/personalityDossier";
 
 dotenv.config();
+
+const execFileAsync = promisify(execFile);
 
 function getSanitizedEnvKey(): string | undefined {
   const rawKey =
@@ -109,8 +124,9 @@ async function executeAiGeneration({
 }): Promise<string> {
   // 1. OpenAI Provider
   if (provider === 'openai') {
-    if (!apiKey) {
-      throw new Error("OpenAI API key is required. Please add your key in Settings.");
+    const effectiveOpenAiKey = apiKey || process.env.OPENAI_API_KEY;
+    if (!effectiveOpenAiKey) {
+      throw new Error("OpenAI API key is required on the server. Add OPENAI_API_KEY to your .env file.");
     }
     const messages = [
       ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
@@ -118,7 +134,7 @@ async function executeAiGeneration({
     ];
     return await callOpenAICompatible(
       'https://api.openai.com/v1',
-      apiKey,
+      effectiveOpenAiKey,
       customModel || 'gpt-4o-mini',
       messages
     );
@@ -126,14 +142,15 @@ async function executeAiGeneration({
 
   // 2. Custom Endpoint (Ollama, OpenRouter, Groq, LM Studio)
   if (provider === 'custom') {
-    const baseUrl = customBaseUrl || 'https://api.openai.com/v1';
+    const baseUrl = customBaseUrl || process.env.CUSTOM_BASE_URL || process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
+    const effectiveCustomKey = apiKey || process.env.CUSTOM_API_KEY || process.env.OPENAI_API_KEY;
     const messages = [
       ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
       { role: 'user', content: userPrompt }
     ];
     return await callOpenAICompatible(
       baseUrl,
-      apiKey,
+      effectiveCustomKey,
       customModel || 'default',
       messages
     );
@@ -142,7 +159,7 @@ async function executeAiGeneration({
   // 3. Google Gemini Provider
   const effectiveKey = (apiKey && apiKey.trim().length > 0) ? apiKey.trim() : getSanitizedEnvKey();
   if (!effectiveKey) {
-    throw new Error("No Google Gemini API key configured. Enter your key in Settings or add GEMINI_API_KEY to your .env file.");
+    throw new Error("No Google Gemini API key configured. Add GEMINI_API_KEY to your .env file.");
   }
 
   const client = new GoogleGenAI({ apiKey: effectiveKey });
@@ -189,6 +206,147 @@ async function executeAiGeneration({
   throw lastError;
 }
 
+async function withAiTimeout<T>(operation: Promise<T>, timeoutMs = 8000): Promise<T> {
+  let timeout: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      operation,
+      new Promise<T>((_resolve, reject) => {
+        timeout = setTimeout(() => reject(new Error("AI provider timed out.")), timeoutMs);
+      })
+    ]);
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
+}
+
+function sanitizeFilePart(value: string): string {
+  return (value || "player")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48) || "player";
+}
+
+function escapeDrawText(value: string): string {
+  return (value || "")
+    .replace(/\\/g, "\\\\")
+    .replace(/:/g, "\\:")
+    .replace(/'/g, "\\'")
+    .replace(/\[/g, "\\[")
+    .replace(/\]/g, "\\]")
+    .replace(/,/g, "\\,")
+    .replace(/\n/g, " ");
+}
+
+function compactText(value: string, maxLength: number): string {
+  const clean = (value || "").replace(/\s+/g, " ").trim();
+  return clean.length > maxLength ? `${clean.slice(0, maxLength - 3)}...` : clean;
+}
+
+function resolvePublicOrAssetPath(assetPath?: string): string | undefined {
+  if (!assetPath) return undefined;
+  const clean = assetPath.replace(/^\/+/, "").replace(/\//g, path.sep);
+  const publicPath = path.join(process.cwd(), "public", clean);
+  const rootPath = path.join(process.cwd(), clean);
+  if (existsSync(publicPath)) return publicPath;
+  if (existsSync(rootPath)) return rootPath;
+  return undefined;
+}
+
+async function renderLevel2ResultVideo({
+  playerName,
+  playerTitle,
+  avatarLabel,
+  characterImagePath,
+  personalityType,
+  personalityRole,
+  questDetails,
+  summary,
+  aiStatus,
+}: ReturnType<typeof buildLevel2ResultVideoRequest> & {
+  summary: string;
+  aiStatus: "live" | "offline";
+}): Promise<string> {
+  const outputDir = path.join(process.cwd(), "public", "video", "Level2", "results");
+  const fs = await import("fs/promises");
+  await fs.mkdir(outputDir, { recursive: true });
+
+  const outputName = `${sanitizeFilePart(playerName)}-${sanitizeFilePart(personalityType)}-${Date.now()}.mp4`;
+  const outputPath = path.join(outputDir, outputName);
+
+  const bgPath = path.join(process.cwd(), "public", "video_assets", "Level2", "rebuild-room.png");
+  const screenPath = path.join(process.cwd(), "public", "video_assets", "Level2", "computer-screen.png");
+  const classifiedPath = path.join(process.cwd(), "public", "video_assets", "Level2", "classified.png");
+  const avatarPath = resolvePublicOrAssetPath(characterImagePath);
+
+  const inputs = [
+    "-y",
+    "-loop", "1", "-t", "14", "-i", bgPath,
+    "-loop", "1", "-t", "14", "-i", screenPath,
+    "-loop", "1", "-t", "14", "-i", classifiedPath,
+  ];
+
+  const hasAvatar = Boolean(avatarPath);
+  if (avatarPath) {
+    inputs.push("-loop", "1", "-t", "14", "-i", avatarPath);
+  }
+  inputs.push("-f", "lavfi", "-i", "sine=frequency=92:duration=14");
+
+  const avatarOverlay = hasAvatar
+    ? "[3:v]scale=126:126:force_original_aspect_ratio=increase,crop=126:126[avatar];"
+    : "";
+  const audioInputIndex = hasAvatar ? 4 : 3;
+
+  const liveLine = aiStatus === "live"
+    ? "AI SUMMARY: LIVE PROVIDER LINK ESTABLISHED"
+    : "AI SIGNAL UNAVAILABLE - OFFLINE PERSONALITY SUMMARY LOADED";
+
+  const filter = [
+    "[0:v]scale=1280:720,crop=1280:720,eq=brightness=-0.08:contrast=1.18:saturation=0.8[bg];",
+    "[1:v]scale=610:430[screen];",
+    "[2:v]scale=235:-1[stamp];",
+    avatarOverlay,
+    "[bg][screen]overlay=x=335:y=190[tmp1];",
+    "[tmp1][stamp]overlay=x=880:y=58[tmp2];",
+    hasAvatar
+      ? "[tmp2][avatar]overlay=x=72:y=78[tmp3];"
+      : "[tmp2]drawbox=x=72:y=78:w=126:h=126:color=#111827@0.88:t=fill[tmp3];",
+    "color=c=#020617@0.72:s=520x270:d=14[panel];",
+    "[tmp3][panel]overlay=x=380:y=270[tmp4];",
+    `[tmp4]drawbox=x=56:y=62:w=340:h=164:color=#020617@0.72:t=fill,` +
+      `drawbox=x=56:y=62:w=340:h=164:color=#ef4444@0.55:t=2,` +
+      `drawtext=font='Consolas':text='${escapeDrawText(playerName.toUpperCase())}':x=214:y=88:fontsize=30:fontcolor=#ffffff,` +
+      `drawtext=font='Consolas':text='CLASSIFIED':x=214:y=126:fontsize=22:fontcolor=#ff2d2d,` +
+      `drawtext=font='Consolas':text='${escapeDrawText(compactText(playerTitle, 28))}':x=214:y=158:fontsize=18:fontcolor=#c7d2fe,` +
+      `drawtext=font='Consolas':text='AVATAR FILE: ${escapeDrawText(compactText(avatarLabel, 38))}':x=72:y=246:fontsize=18:fontcolor=#fef3c7,` +
+      `drawtext=font='Consolas':text='CONGRATULATIONS ${escapeDrawText(compactText(playerName, 28))}':x=410:y=302:fontsize=28:fontcolor=#f8fafc:enable='gte(t,1)',` +
+      `drawtext=font='Consolas':text='YOU ARE ${escapeDrawText(personalityType)} - ${escapeDrawText(personalityRole)}':x=410:y=350:fontsize=30:fontcolor=#22d3ee:enable='gte(t,2.2)',` +
+      `drawtext=font='Consolas':text='${escapeDrawText(compactText(summary, 88))}':x=410:y=410:fontsize=22:fontcolor=#ffffff:enable='gte(t,4)',` +
+      `drawtext=font='Consolas':text='${escapeDrawText(compactText(questDetails, 90))}':x=410:y=494:fontsize=16:fontcolor=#fbbf24:enable='gte(t,6.2)',` +
+      `drawtext=font='Consolas':text='${escapeDrawText(liveLine)}':x=410:y=542:fontsize=17:fontcolor=${aiStatus === "live" ? "#86efac" : "#fb7185"}:enable='gte(t,8)',` +
+      `drawgrid=w=40:h=40:t=1:c=#38bdf8@0.08,format=yuv420p[v];`,
+    `[${audioInputIndex}:a]volume=0.07,afade=t=in:st=0:d=0.8,afade=t=out:st=13.1:d=0.9[a]`
+  ].join("");
+
+  await execFileAsync("ffmpeg", [
+    ...inputs,
+    "-filter_complex", filter,
+    "-map", "[v]",
+    "-map", "[a]",
+    "-r", "30",
+    "-c:v", "libx264",
+    "-preset", "veryfast",
+    "-crf", "23",
+    "-pix_fmt", "yuv420p",
+    "-c:a", "aac",
+    "-shortest",
+    outputPath
+  ], { maxBuffer: 1024 * 1024 * 8 });
+
+  return `/video/Level2/results/${outputName}`;
+}
+
 async function startServer() {
   const app = express();
   const PORT = 3000;
@@ -203,6 +361,138 @@ async function startServer() {
       aiEnabled: hasServerKey,
       serverHasGeminiKey: hasServerKey
     });
+  });
+
+  // Level 2 dynamic personality-result video endpoint.
+  // AI creates only the short summary; rendering still succeeds with offline text.
+  app.post("/api/level2-result-video", async (req, res) => {
+    try {
+      const userProfile = req.body?.userProfile;
+      if (!userProfile?.characterProfile) {
+        return res.status(400).json({
+          success: false,
+          error: "Missing user profile for Level 2 result video."
+        });
+      }
+
+      const request = buildLevel2ResultVideoRequest(userProfile);
+      const aiConfig = req.body?.aiConfig || userProfile.aiConfig || {};
+      const provider = aiConfig.provider || "google";
+      const apiKey =
+        provider === "openai"
+          ? (aiConfig.openaiApiKey || aiConfig.apiKey)
+          : provider === "custom"
+          ? (aiConfig.customApiKey || aiConfig.apiKey)
+          : (aiConfig.googleApiKey || aiConfig.apiKey);
+
+      let aiStatus: "live" | "offline" = "live";
+      let aiError: string | undefined;
+      let summary = "";
+
+      try {
+        summary = await executeAiGeneration({
+          provider,
+          apiKey,
+          customBaseUrl: aiConfig.customBaseUrl,
+          customModel: aiConfig.customModel,
+          googleModel: aiConfig.googleModel,
+          systemPrompt:
+            "You write short cinematic personality game summaries. Return one plain sentence under 32 words. No markdown.",
+          userPrompt:
+            `Player name: ${request.playerName}\n` +
+            `Role/title: ${request.playerTitle}\n` +
+            `Personality result: ${request.personalityType} (${request.personalityRole})\n` +
+            `Quest details: ${request.questDetails}\n` +
+            "Write a direct second-person summary for the result screen."
+        });
+      } catch (err: any) {
+        aiStatus = "offline";
+        aiError = err?.message || "AI provider unavailable.";
+        summary = getOfflineLevel2Summary(request.personalityType);
+      }
+
+      const videoUrl = await renderLevel2ResultVideo({
+        ...request,
+        summary,
+        aiStatus
+      });
+
+      return res.json({
+        success: true,
+        videoUrl,
+        aiStatus,
+        aiError,
+        summary,
+        playerName: request.playerName,
+        personalityType: request.personalityType
+      });
+    } catch (err: any) {
+      console.error("Level 2 result video generation failed:", err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Failed to create Level 2 result video."
+      });
+    }
+  });
+
+  // Level 2 classified dossier career endpoint.
+  // AI only writes the top two career picks; the report uses safe local fallback content.
+  app.post("/api/personality-dossier-careers", async (req, res) => {
+    try {
+      const userProfile = req.body?.userProfile;
+      if (!userProfile?.characterProfile) {
+        return res.status(400).json({
+          success: false,
+          error: "Missing user profile for personality dossier."
+        });
+      }
+
+      const request = buildPersonalityDossierRequest(userProfile);
+      const aiConfig = req.body?.aiConfig || userProfile.aiConfig || {};
+      const provider = aiConfig.provider || "google";
+      const apiKey =
+        provider === "openai"
+          ? (aiConfig.openaiApiKey || aiConfig.apiKey)
+          : provider === "custom"
+          ? (aiConfig.customApiKey || aiConfig.apiKey)
+          : (aiConfig.googleApiKey || aiConfig.apiKey);
+
+      try {
+        const raw = await withAiTimeout(
+          executeAiGeneration({
+            provider,
+            apiKey,
+            customBaseUrl: aiConfig.customBaseUrl,
+            customModel: aiConfig.customModel,
+            googleModel: aiConfig.googleModel,
+            systemPrompt:
+              "You recommend careers for a game personality report. Return valid compact JSON only, no markdown.",
+            userPrompt: buildDossierCareerPrompt(request)
+          })
+        );
+
+        return res.json({
+          success: true,
+          aiStatus: "live",
+          careers: parseDossierCareers(raw, request.personalityType),
+          personalityType: request.personalityType
+        });
+      } catch (err: any) {
+        return res.json({
+          success: true,
+          aiStatus: "offline",
+          aiError: err?.message || "AI provider unavailable or out of credits.",
+          careers: getFallbackDossierCareers(request.personalityType),
+          personalityType: request.personalityType
+        });
+      }
+    } catch (err: any) {
+      console.error("Personality dossier career generation failed:", err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Failed to create personality dossier careers."
+      });
+    }
   });
 
   // Test AI Key & Connection Endpoint
@@ -1017,4 +1307,3 @@ Return ONLY a valid JSON object matching this exact schema:
 }
 
 startServer();
-

@@ -1,5 +1,6 @@
 import { UserGameState } from '../types';
 import { DEFAULT_CHARACTER_PROFILE } from '../data/characters';
+import { clearClientAiSecrets } from './aiConfig';
 
 const STORAGE_KEY = 'IKIGAI_GAME_STATE_V3';
 
@@ -59,10 +60,10 @@ export function loadGameState(): UserGameState {
         ...DEFAULT_INITIAL_STATE.characterProfile,
         ...(parsed.characterProfile || {})
       },
-      aiConfig: {
+      aiConfig: clearClientAiSecrets({
         ...DEFAULT_INITIAL_STATE.aiConfig,
         ...(parsed.aiConfig || {})
-      },
+      }),
       personality: {
         ...DEFAULT_INITIAL_STATE.personality,
         ...(parsed.personality || {})

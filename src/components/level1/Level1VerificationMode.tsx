@@ -19,7 +19,6 @@ import {
   Award,
   Volume2,
   VolumeX,
-  Play,
   Undo2,
   Eye,
   BookOpen,
@@ -34,7 +33,10 @@ import {
   Star,
   Crosshair,
   Check,
-  ArrowRight
+  ArrowRight,
+  FileText,
+  Download,
+  Save
 } from 'lucide-react';
 import {
   LIKERT_LEVELS,
@@ -48,6 +50,14 @@ import {
 import { OFFICIAL_MBTI_QUESTIONS } from '../../data/mbtiOfficialQuestions';
 import { CognitivePrimingCard } from './CognitivePrimingCard';
 import { TraitStabilityGauge } from './TraitStabilityGauge';
+import { PersonalityDossierModal } from '../common/PersonalityDossierModal';
+import {
+  buildPersonalityDossier,
+  buildPersonalityDossierRequest,
+  DossierCareer,
+  PersonalityDossier
+} from '../../services/personalityDossier';
+import { sanitizeAiConfigForServer, sanitizeGameStateForServer } from '../../services/aiConfig';
 
 interface VerificationModeProps {
   state: UserGameState;
@@ -57,6 +67,16 @@ interface VerificationModeProps {
   onOpenHelp?: () => void;
   onOpenCharacterModal?: () => void;
 }
+
+const DOSSIER_STORAGE_KEY = 'LEVEL2_PERSONALITY_DOSSIER_V1';
+
+const escapeReportHtml = (value: string) =>
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 
 export const Level1VerificationMode: React.FC<VerificationModeProps> = ({
   state,
@@ -89,6 +109,12 @@ export const Level1VerificationMode: React.FC<VerificationModeProps> = ({
   });
   const [isVerifying, setIsVerifying] = useState(false);
   const [showResults, setShowResults] = useState(() => !!(state.level1VerificationResult));
+  const [personalityDossier, setPersonalityDossier] = useState<PersonalityDossier | null>(null);
+  const [isDossierOpen, setIsDossierOpen] = useState(false);
+  const [careersAiStatus, setCareersAiStatus] = useState<'live' | 'offline' | 'loading' | undefined>();
+  const [careersAiError, setCareersAiError] = useState<string | null>(null);
+  const [dossierStatus, setDossierStatus] = useState<string | null>(null);
+  const preparedDossierKeyRef = useRef<string | null>(null);
 
   const isFinished = answers.length >= totalQuestions &&
     answers.every((a) => a !== undefined && a !== null);
@@ -104,6 +130,32 @@ export const Level1VerificationMode: React.FC<VerificationModeProps> = ({
       level1Mode: 'verification'
     }));
   }, [answers]);
+
+  useEffect(() => {
+    if (!showResults || !verificationResult) return;
+    const dossierKey = `${verificationResult.type}:${answers.length}:${characterProfile?.name || 'Seeker'}`;
+    if (preparedDossierKeyRef.current === dossierKey) return;
+
+    const dossierState: UserGameState = {
+      ...state,
+      level2Completed: true,
+      level2AssessmentData: {
+        ...(state.level2AssessmentData || {}),
+        likertAnswers: answers,
+        verificationResult,
+        primingStyle: state.level2AssessmentData?.primingStyle || 'implicit'
+      },
+      level1VerificationResult: verificationResult,
+      personality: {
+        ...state.personality,
+        resolvedType: verificationResult.type
+      }
+    };
+    const prepared = buildPersonalityDossier(buildPersonalityDossierRequest(dossierState));
+    setPersonalityDossier(prepared);
+    saveDossier(prepared);
+    preparedDossierKeyRef.current = dossierKey;
+  }, [showResults, verificationResult, answers.length, characterProfile?.name]);
 
   // Handle Likert answer selection
   const handleAnswer = (score: number) => {
@@ -209,6 +261,130 @@ export const Level1VerificationMode: React.FC<VerificationModeProps> = ({
     if (parsed) setOfficialScoresInput(parsed);
   };
 
+  const buildCurrentDossierState = (): UserGameState | null => {
+    if (!verificationResult) return;
+    return {
+      ...state,
+      level2Completed: true,
+      level2AssessmentData: {
+        ...(state.level2AssessmentData || {}),
+        likertAnswers: answers,
+        verificationResult,
+        primingStyle: state.level2AssessmentData?.primingStyle || 'implicit'
+      },
+      level1VerificationResult: verificationResult,
+      personality: {
+        ...state.personality,
+        resolvedType: verificationResult.type
+      }
+    };
+  };
+
+  const saveDossier = (dossier: PersonalityDossier | null = personalityDossier) => {
+    if (!dossier) return;
+    try {
+      localStorage.setItem(DOSSIER_STORAGE_KEY, JSON.stringify(dossier));
+      setDossierStatus('Report saved. You can reopen it from this result screen.');
+    } catch {
+      setDossierStatus('Could not save the report in this browser.');
+    }
+  };
+
+  const loadSavedDossier = (): PersonalityDossier | null => {
+    try {
+      const raw = localStorage.getItem(DOSSIER_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const applyCareersToDossier = (dossier: PersonalityDossier, careers: DossierCareer[]) => {
+    return {
+      ...dossier,
+      fallbackCareers: careers,
+      pages: dossier.pages.map((page) =>
+        page.id === 'careers'
+          ? {
+              ...page,
+              body: careers.map((career) => `${career.title} - ${career.description}`)
+            }
+          : page
+      )
+    };
+  };
+
+  const handleOpenDossier = async () => {
+    const dossierState = buildCurrentDossierState();
+    if (!dossierState) return;
+    soundEngine.playPop();
+
+    const initialDossier = buildPersonalityDossier(buildPersonalityDossierRequest(dossierState));
+    setPersonalityDossier(initialDossier);
+    setIsDossierOpen(true);
+    saveDossier(initialDossier);
+    setCareersAiStatus('loading');
+    setCareersAiError(null);
+
+    try {
+      const res = await fetch('/api/personality-dossier-careers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userProfile: sanitizeGameStateForServer(dossierState),
+          aiConfig: sanitizeAiConfigForServer(state.aiConfig)
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success || !Array.isArray(data.careers)) {
+        throw new Error(data?.error || 'Could not create career report.');
+      }
+
+      const nextDossier = applyCareersToDossier(initialDossier, data.careers);
+      setPersonalityDossier(nextDossier);
+      saveDossier(nextDossier);
+      setCareersAiStatus(data.aiStatus === 'live' ? 'live' : 'offline');
+      setCareersAiError(data.aiError || null);
+    } catch (err: any) {
+      setCareersAiStatus('offline');
+      setCareersAiError(err?.message || 'AI was unavailable or out of credits.');
+    }
+  };
+
+  const handleReopenSavedDossier = () => {
+    const saved = loadSavedDossier();
+    if (!saved) {
+      setDossierStatus('No saved report found yet. Open the dossier once to create it.');
+      return;
+    }
+    soundEngine.playPop();
+    setPersonalityDossier(saved);
+    setCareersAiStatus(undefined);
+    setCareersAiError(null);
+    setIsDossierOpen(true);
+  };
+
+  const handleDownloadDossier = (dossier: PersonalityDossier | null = personalityDossier) => {
+    const report = dossier || loadSavedDossier();
+    if (!report) {
+      setDossierStatus('No report is ready to download yet.');
+      return;
+    }
+
+    const sections = report.pages
+      .map((page) => `<section><h2>${escapeReportHtml(page.title)}</h2><p><strong>${escapeReportHtml(page.eyebrow)}</strong></p>${page.body.map((line) => `<p>${escapeReportHtml(line)}</p>`).join('')}</section>`)
+      .join('');
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeReportHtml(report.playerName)} ${escapeReportHtml(report.personalityType)} Report</title><style>body{font-family:Georgia,serif;background:#111827;color:#1f2937;margin:0;padding:24px}.page{max-width:760px;margin:0 auto;background:#f8f3df;padding:34px;border:1px solid #8b7355}h1,h2{font-family:monospace;text-transform:uppercase}.classified{color:#b91c1c;font-family:monospace;font-weight:900;letter-spacing:.2em}section{page-break-after:always;border-top:2px solid #991b1b;margin-top:24px;padding-top:18px}a{color:#92400e}</style></head><body><main class="page"><div class="classified">CLASSIFIED</div><h1>${escapeReportHtml(report.playerName)} - ${escapeReportHtml(report.personalityType)} / ${escapeReportHtml(report.personalityRole)}</h1><p>${escapeReportHtml(report.playerTitle)} / ${escapeReportHtml(report.avatarLabel)}</p><p>Source: <a href="${escapeReportHtml(report.sourceUrl)}">${escapeReportHtml(report.sourceUrl)}</a></p>${sections}</main></body></html>`;
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${report.playerName.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'personality'}-${report.personalityType.toLowerCase()}-dossier.html`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setDossierStatus('Report downloaded as an HTML file.');
+  };
+
   // Restart
   const handleRestart = () => {
     soundEngine.playPop();
@@ -310,6 +486,27 @@ export const Level1VerificationMode: React.FC<VerificationModeProps> = ({
                 </button>
               )}
               <button
+                onClick={handleOpenDossier}
+                className="px-4 py-2 rounded-xl text-xs font-mono font-bold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white shadow-lg shadow-indigo-600/30 transition-all flex items-center gap-1.5 uppercase"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>Open Personality Dossier</span>
+              </button>
+              <button
+                onClick={handleReopenSavedDossier}
+                className="px-4 py-2 rounded-xl text-xs font-mono font-bold bg-[#111827] border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/10 transition-all flex items-center gap-1.5 uppercase"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>Reopen Saved Report</span>
+              </button>
+              <button
+                onClick={() => handleDownloadDossier()}
+                className="px-4 py-2 rounded-xl text-xs font-mono font-bold bg-[#111827] border border-indigo-500/40 text-indigo-300 hover:bg-indigo-500/10 transition-all flex items-center gap-1.5 uppercase"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download Report</span>
+              </button>
+              <button
                 onClick={() => {
                   soundEngine.playPop();
                   onSelectLevel('LEVEL3_IKIGAI');
@@ -321,6 +518,12 @@ export const Level1VerificationMode: React.FC<VerificationModeProps> = ({
               </button>
             </div>
           </div>
+
+          {dossierStatus && (
+            <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/30 p-3 font-mono text-xs text-emerald-200">
+              {dossierStatus}
+            </div>
+          )}
 
           {/* 5D Trait Stability & Polarity Matrix (ETH Zurich MiT) */}
           <TraitStabilityGauge
@@ -417,6 +620,15 @@ export const Level1VerificationMode: React.FC<VerificationModeProps> = ({
             </div>
           )}
         </div>
+
+        <PersonalityDossierModal
+          dossier={isDossierOpen ? personalityDossier : null}
+          careersAiStatus={careersAiStatus}
+          careersAiError={careersAiError}
+          onSave={() => saveDossier()}
+          onDownload={() => handleDownloadDossier()}
+          onClose={() => setIsDossierOpen(false)}
+        />
       </div>
     );
   }

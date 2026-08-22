@@ -5,6 +5,7 @@ import { resolvePersonalityType } from '../../services/scorer';
 import { CognitivePrimingCard } from './CognitivePrimingCard';
 import { TraitStabilityGauge } from './TraitStabilityGauge';
 import { soundEngine } from '../../services/audio';
+import { sanitizeAiConfigForServer, sanitizeGameStateForServer } from '../../services/aiConfig';
 import confetti from 'canvas-confetti';
 import {
   ArrowLeft,
@@ -251,7 +252,7 @@ export const Level1PersonalityQuest: React.FC<Level1Props> = ({
           encounterIndex: indexToGenerate + 1,
           location: targetBase.location || selectedRealm,
           baseScenarioContext: targetBase.scenario,
-          aiConfig: state.aiConfig
+          aiConfig: sanitizeAiConfigForServer(state.aiConfig)
         })
       });
 
@@ -304,8 +305,8 @@ export const Level1PersonalityQuest: React.FC<Level1Props> = ({
           optionB: currentScenario.optionB.label,
           userChoice: specificChoice || state.personality.answers[currentScenario.id] || null,
           dichotomy: currentScenario.reasoningTrace?.dichotomyLabel,
-          userProfile: state,
-          aiConfig: state.aiConfig
+          userProfile: sanitizeGameStateForServer(state),
+          aiConfig: sanitizeAiConfigForServer(state.aiConfig)
         })
       });
 

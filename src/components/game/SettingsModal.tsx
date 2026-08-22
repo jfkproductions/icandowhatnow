@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { UserGameState, GameMode, AiProvider, AiConfig } from '../../types';
+import { UserGameState, AiConfig } from '../../types';
 import { clearGameState } from '../../services/storage';
+import { sanitizeAiConfigForServer } from '../../services/aiConfig';
 import { soundEngine } from '../../services/audio';
 import {
   X,
@@ -10,15 +11,11 @@ import {
   Download,
   Bot,
   Sparkles,
-  Check,
-  Key,
   Globe,
   Sliders,
   CheckCircle2,
   AlertCircle,
   Loader2,
-  Eye,
-  EyeOff,
   Cpu
 } from 'lucide-react';
 
@@ -36,7 +33,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onUpdateState
 }) => {
   const [activeTab, setActiveTab] = useState<'AI' | 'GAME'>('AI');
-  const [showKey, setShowKey] = useState(false);
   const [testingAi, setTestingAi] = useState(false);
   const [testResult, setTestResult] = useState<{
     success: boolean;
@@ -59,27 +55,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     status: 'untested'
   };
 
-  // Resolve the API key for the currently active provider
-  const getActiveKey = () => {
-    switch (currentAiConfig.provider) {
-      case 'openai': return currentAiConfig.openaiApiKey || currentAiConfig.apiKey || '';
-      case 'custom': return currentAiConfig.customApiKey || currentAiConfig.apiKey || '';
-      case 'google':
-      default: return currentAiConfig.googleApiKey || currentAiConfig.apiKey || '';
-    }
-  };
-
-  // Update the API key only for the currently active provider
-  const handleKeyChange = (val: string) => {
-    if (currentAiConfig.provider === 'openai') {
-      handleUpdateAi({ openaiApiKey: val });
-    } else if (currentAiConfig.provider === 'custom') {
-      handleUpdateAi({ customApiKey: val });
-    } else {
-      handleUpdateAi({ googleApiKey: val });
-    }
-  };
-
   const handleUpdateAi = (updates: Partial<AiConfig>) => {
     setTestResult(null);
     onUpdateState((prev) => ({
@@ -100,13 +75,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       const res = await fetch('/api/test-ai-key', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          provider: currentAiConfig.provider,
-          apiKey: getActiveKey(),
-          customBaseUrl: currentAiConfig.customBaseUrl,
-          customModel: currentAiConfig.customModel,
-          googleModel: currentAiConfig.googleModel
-        })
+        body: JSON.stringify(sanitizeAiConfigForServer(currentAiConfig))
       });
 
       const data = await res.json();
@@ -173,9 +142,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <Sliders className="w-3.5 h-3.5" />
             <span>Master Control & Intelligence Configuration</span>
           </div>
-          <h2 className="text-xl font-black text-white uppercase tracking-tight">Settings & AI Keys</h2>
+          <h2 className="text-xl font-black text-white uppercase tracking-tight">Settings & AI</h2>
           <p className="text-xs text-slate-400 font-mono">
-            Configure your AI reasoning provider (Google Gemini, OpenAI, Custom), quest length, and sound.
+            Configure the server-backed AI provider, quest length, and sound.
           </p>
         </div>
 
@@ -190,7 +159,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             }`}
           >
             <Bot className="w-4 h-4" />
-            <span>AI Reasoning & Keys</span>
+            <span>AI Reasoning</span>
           </button>
           <button
             onClick={() => setActiveTab('GAME')}
@@ -205,7 +174,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
         </div>
 
-        {/* TAB 1: AI Provider & API Key Setup */}
+        {/* TAB 1: AI Provider Setup */}
         {activeTab === 'AI' && (
           <div className="space-y-5 animate-fadeIn">
             {/* Provider Selection */}
@@ -262,44 +231,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {/* Provider-Specific Form Fields */}
             <div className="p-4 rounded-xl bg-[#111827] border border-slate-800 space-y-4 font-mono">
-              {/* API Key Input */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs font-bold text-slate-300 uppercase">
-                  <span className="flex items-center gap-1.5">
-                    <Key className="w-3.5 h-3.5 text-amber-400" />
-                    <span>
-                      {currentAiConfig.provider === 'google'
-                        ? 'Gemini API Key (Optional if server secret set)'
-                        : currentAiConfig.provider === 'openai'
-                        ? 'OpenAI API Key'
-                        : 'Custom API Key / Bearer Token'}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowKey(!showKey)}
-                    className="text-slate-400 hover:text-white text-[11px] flex items-center gap-1"
-                  >
-                    {showKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                    <span>{showKey ? 'Hide' : 'Show'}</span>
-                  </button>
-                </div>
-
-                <input
-                  type={showKey ? 'text' : 'password'}
-                  value={getActiveKey()}
-                  onChange={(e) => handleKeyChange(e.target.value)}
-                  placeholder={
-                    currentAiConfig.provider === 'google'
-                      ? 'AIzaSy...'
-                      : currentAiConfig.provider === 'openai'
-                      ? 'sk-proj-...'
-                      : 'Enter custom API key or leave blank for local'
-                  }
-                  className="w-full bg-[#1E293B] border border-slate-700 rounded-lg px-3.5 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-
               {/* Google Gemini Model Selection */}
               {currentAiConfig.provider === 'google' && (
                 <div className="space-y-1.5">
@@ -422,7 +353,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <span>🔒 Privacy & Zero Leakage</span>
               </div>
               <p>
-                API keys entered in this browser tab are retained only in your local browser state and dispatched securely through the server proxy.
+                API keys are configured on the backend server only. This browser sends no Gemini, OpenAI, or custom API keys.
               </p>
             </div>
           </div>
@@ -531,4 +462,3 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     </div>
   );
 };
-

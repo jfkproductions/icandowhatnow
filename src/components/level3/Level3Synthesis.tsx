@@ -6,6 +6,7 @@ import {
   calculateIkigaiSynergies
 } from '../../services/scorer';
 import { soundEngine } from '../../services/audio';
+import { sanitizeAiConfigForServer } from '../../services/aiConfig';
 import {
   TalkingHeadAvatar
 } from '../common/TalkingHeadAvatar';
@@ -166,7 +167,7 @@ export const Level3Synthesis: React.FC<Level3Props> = ({
               overlapReason: c.overlapReason
             }))
           },
-          aiConfig: state.aiConfig,
+          aiConfig: sanitizeAiConfigForServer(state.aiConfig),
           personaId: selectedPersonaId
         })
       });
@@ -1277,4 +1278,3 @@ export const Level3Synthesis: React.FC<Level3Props> = ({
     </div>
   );
 };
-

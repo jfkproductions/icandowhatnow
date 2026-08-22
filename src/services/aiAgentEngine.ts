@@ -1,4 +1,5 @@
 import { UserGameState, PersonalityScores } from '../types';
+import { sanitizeAiConfigForServer, sanitizeGameStateForServer } from './aiConfig';
 
 // MBTI-in-Thoughts priming is defined in a React-free shared module so both the
 // client and the server (server.ts) consume the exact same source of truth.
@@ -551,8 +552,8 @@ export async function askCareerCoach(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       userPrompt: message,
-      userProfile: state,
-      aiConfig: state.aiConfig,
+      userProfile: sanitizeGameStateForServer(state),
+      aiConfig: sanitizeAiConfigForServer(state.aiConfig),
       personaId
     })
   });

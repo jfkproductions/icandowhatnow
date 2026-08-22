@@ -9,6 +9,7 @@
 import React, { useState } from 'react';
 import { UserGameState } from '../../types';
 import { soundEngine } from '../../services/audio';
+import { sanitizeAiConfigForServer, sanitizeGameStateForServer } from '../../services/aiConfig';
 import {
   Users,
   Brain,
@@ -124,9 +125,9 @@ export const MultiAgentCouncilModal: React.FC<MultiAgentCouncilModalProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           protocol: selectedProtocol,
-          userProfile: state,
+          userProfile: sanitizeGameStateForServer(state),
           targetPivots,
-          aiConfig: (state as any).aiSettings
+          aiConfig: sanitizeAiConfigForServer(state.aiConfig)
         })
       });
 
