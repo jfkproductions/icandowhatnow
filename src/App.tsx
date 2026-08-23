@@ -15,6 +15,12 @@ import { CharacterCreationModal } from './components/common/CharacterCreationMod
 import { RestartGameModal } from './components/common/RestartGameModal';
 import { StoryVideo, StoryVideoModal } from './components/common/StoryVideoModal';
 import { soundEngine } from './services/audio';
+import { IntroPosterModal } from './components/common/IntroPosterModal';
+import {
+  GAME_INTRO_VIDEO,
+  LEVEL_2_UNLOCK_MESSAGE,
+  getLevel2CompletionVideo
+} from './services/storyVideoFlow';
 
 const LEVEL_1_START_VIDEOS: StoryVideo[] = [
   {
@@ -50,6 +56,8 @@ const LEVEL_2_START_VIDEOS: StoryVideo[] = [
   }
 ];
 
+const INTRO_SEEN_KEY = 'ICAN_DO_WHAT_NOW_INTRO_SEEN_V1';
+
 interface StoryVideoQueue {
   videos: StoryVideo[];
   index: number;
@@ -62,8 +70,14 @@ export default function App() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [isRestartModalOpen, setIsRestartModalOpen] = useState(false);
-  const [isCharacterModalOpen, setIsCharacterModalOpen] = useState(() => !gameState.characterProfile?.isConfigured);
+  const [isIntroPosterOpen, setIsIntroPosterOpen] = useState(() => {
+    return typeof window !== 'undefined' && !localStorage.getItem(INTRO_SEEN_KEY);
+  });
+  const [isCharacterModalOpen, setIsCharacterModalOpen] = useState(() => {
+    return !gameState.characterProfile?.isConfigured && typeof window !== 'undefined' && !!localStorage.getItem(INTRO_SEEN_KEY);
+  });
   const [storyVideoQueue, setStoryVideoQueue] = useState<StoryVideoQueue | null>(null);
+  const [level2CompletionMessageOpen, setLevel2CompletionMessageOpen] = useState(false);
 
   // Sync sound setting on load
   useEffect(() => {
@@ -170,7 +184,27 @@ export default function App() {
   const handleConfirmRestart = (keepCharacter: boolean) => {
     const fresh = resetGameState(keepCharacter);
     setGameState(fresh);
+    setIsIntroPosterOpen(true);
+    setIsCharacterModalOpen(false);
+    setLevel2CompletionMessageOpen(false);
     soundEngine.playVictory();
+  };
+
+  const handleStartFromIntro = () => {
+    localStorage.setItem(INTRO_SEEN_KEY, 'true');
+    setIsIntroPosterOpen(false);
+    openStoryVideos([GAME_INTRO_VIDEO], () => {
+      if (!gameState.characterProfile?.isConfigured) setIsCharacterModalOpen(true);
+    });
+  };
+
+  const handleLevel2CompletionContinue = () => {
+    soundEngine.playVictory();
+    setLevel2CompletionMessageOpen(true);
+    window.setTimeout(() => {
+      setLevel2CompletionMessageOpen(false);
+      openStoryVideos([getLevel2CompletionVideo()], () => navigateToLevel('LEVEL3_IKIGAI'));
+    }, 1800);
   };
 
   return (
@@ -225,6 +259,7 @@ export default function App() {
             state={gameState}
             onUpdateState={updateState}
             onSelectLevel={handleSelectLevel}
+            onBeforeContinueToLevel3={handleLevel2CompletionContinue}
             onBackToModeSelect={() => handleSelectLevel('HUB')}
             onOpenHelp={() => setIsHelpOpen(true)}
             onOpenCharacterModal={() => setIsCharacterModalOpen(true)}
@@ -264,6 +299,12 @@ export default function App() {
         isOpen={isRestartModalOpen}
         onClose={() => setIsRestartModalOpen(false)}
         onConfirmRestart={handleConfirmRestart}
+      />
+
+      <IntroPosterModal
+        isOpen={isIntroPosterOpen}
+        onStart={handleStartFromIntro}
+        onQuit={() => setIsIntroPosterOpen(false)}
       />
 
       {/* Onboarding & Character Creation Modal */}
@@ -306,6 +347,23 @@ export default function App() {
         isOpen={isHelpOpen}
         onClose={() => setIsHelpOpen(false)}
       />
+
+      {level2CompletionMessageOpen && (
+        <div className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/90 p-4 backdrop-blur-md animate-fadeIn">
+          <div
+            role="status"
+            aria-live="polite"
+            className="w-full max-w-xl rounded-2xl border border-amber-400/50 bg-[#111827] p-6 text-center shadow-2xl shadow-amber-950/40 sm:p-8"
+          >
+            <p className="font-mono text-[10px] font-black uppercase tracking-[0.35em] text-amber-300">
+              Level 2 Complete
+            </p>
+            <h2 className="mt-3 font-mono text-2xl font-black uppercase tracking-tight text-white sm:text-4xl">
+              {LEVEL_2_UNLOCK_MESSAGE}
+            </h2>
+          </div>
+        </div>
+      )}
 
       <StoryVideoModal
         video={storyVideoQueue ? storyVideoQueue.videos[storyVideoQueue.index] : null}

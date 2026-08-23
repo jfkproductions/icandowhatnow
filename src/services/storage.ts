@@ -21,7 +21,7 @@ export const DEFAULT_INITIAL_STATE: UserGameState = {
     customApiKey: '',
     customBaseUrl: 'https://api.openai.com/v1',
     customModel: 'gpt-4o-mini',
-    googleModel: 'gemini-3.7-flash',
+    googleModel: 'gemini-3.6-flash',
     status: 'untested'
   },
   personality: {

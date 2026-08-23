@@ -9,7 +9,7 @@ const sanitized = sanitizeAiConfigForServer({
   customApiKey: 'legacy-custom-key',
   customBaseUrl: 'https://api.example.com/v1',
   customModel: 'gpt-4o-mini',
-  googleModel: 'gemini-3.7-flash',
+  googleModel: 'gemini-3.6-flash',
   status: 'connected',
   lastTestedModel: 'gpt-4o-mini'
 });
@@ -17,7 +17,7 @@ const sanitized = sanitizeAiConfigForServer({
 assert.equal(sanitized.provider, 'openai');
 assert.equal(sanitized.customBaseUrl, 'https://api.example.com/v1');
 assert.equal(sanitized.customModel, 'gpt-4o-mini');
-assert.equal(sanitized.googleModel, 'gemini-3.7-flash');
+assert.equal(sanitized.googleModel, 'gemini-3.6-flash');
 assert.equal('apiKey' in sanitized, false);
 assert.equal('googleApiKey' in sanitized, false);
 assert.equal('openaiApiKey' in sanitized, false);
@@ -31,7 +31,7 @@ const sanitizedState = sanitizeGameStateForServer({
     googleApiKey: 'state-google-key',
     openaiApiKey: 'state-openai-key',
     customApiKey: 'state-custom-key',
-    googleModel: 'gemini-3.7-flash'
+    googleModel: 'gemini-3.6-flash'
   }
 });
 
@@ -50,7 +50,7 @@ const cleared = clearClientAiSecrets({
   customApiKey: 'old-custom',
   customBaseUrl: 'https://api.example.com/v1',
   customModel: 'model-a',
-  googleModel: 'gemini-3.7-flash',
+  googleModel: 'gemini-3.6-flash',
   status: 'connected'
 });
 

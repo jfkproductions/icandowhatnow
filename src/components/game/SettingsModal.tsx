@@ -51,7 +51,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     customApiKey: '',
     customBaseUrl: 'https://api.openai.com/v1',
     customModel: 'gpt-4o-mini',
-    googleModel: 'gemini-3.7-flash',
+    googleModel: 'gemini-3.6-flash',
     status: 'untested'
   };
 
@@ -236,13 +236,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-slate-300 uppercase">Gemini Model</label>
                   <select
-                    value={currentAiConfig.googleModel || 'gemini-3.7-flash'}
+                    value={currentAiConfig.googleModel || 'gemini-3.6-flash'}
                     onChange={(e) => handleUpdateAi({ googleModel: e.target.value })}
                     className="w-full bg-[#1E293B] border border-slate-700 rounded-lg px-3.5 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
                   >
-                    <option value="gemini-3.7-flash">gemini-3.7-flash (Recommended • Fast)</option>
-                    <option value="gemini-2.5-flash">gemini-2.5-flash</option>
-                    <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+                    <option value="gemini-3.6-flash">gemini-3.6-flash (Recommended • Fast)</option>
                     <option value="gemini-1.5-flash">gemini-1.5-flash</option>
                     <option value="gemini-1.5-pro">gemini-1.5-pro (Deep Reasoning)</option>
                   </select>

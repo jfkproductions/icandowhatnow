@@ -43,7 +43,7 @@ export const AiPipelineInspectorModal: React.FC<PipelineInspectorModalProps> = (
   gatekeeperReport,
   ragChunks = [],
   toolTraces = [],
-  modelName = 'gemini-3.7-flash',
+  modelName = 'gemini-3.6-flash',
   latencyMs = 420,
   lastUserPrompt = 'Career guidance inquiry',
   state

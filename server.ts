@@ -163,7 +163,7 @@ async function executeAiGeneration({
   }
 
   const client = new GoogleGenAI({ apiKey: effectiveKey });
-  const modelName = googleModel || "gemini-3.7-flash";
+  const modelName = googleModel || "gemini-3.6-flash";
 
   const contents = [
     {
@@ -515,7 +515,7 @@ async function startServer() {
       return res.json({
         success: true,
         provider,
-        model: provider === 'google' ? (googleModel || 'gemini-3.7-flash') : (customModel || (provider === 'openai' ? 'gpt-4o-mini' : 'custom')),
+        model: provider === 'google' ? (googleModel || 'gemini-3.6-flash') : (customModel || (provider === 'openai' ? 'gpt-4o-mini' : 'custom')),
         latencyMs,
         sample: reply.trim().slice(0, 60)
       });
@@ -745,7 +745,7 @@ Directly address ${playerName}. Provide a concise, motivating, structured respon
         gatekeeper: gatekeeperReport,
         ragChunks,
         toolTraces,
-        modelUsed: (aiConfig?.provider === 'google' ? (aiConfig?.googleModel || 'gemini-3.7-flash') : (aiConfig?.customModel || (aiConfig?.provider === 'openai' ? 'gpt-4o-mini' : 'custom'))),
+        modelUsed: (aiConfig?.provider === 'google' ? (aiConfig?.googleModel || 'gemini-3.6-flash') : (aiConfig?.customModel || (aiConfig?.provider === 'openai' ? 'gpt-4o-mini' : 'custom'))),
         latencyMs,
         isFallback: false
       });

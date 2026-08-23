@@ -13,6 +13,10 @@ The app is one Node.js server:
 - Production start command is `npm run start:prod`.
 - The server listens on port `3000` in `server.ts`.
 
+For Hostinger Business Web Hosting without a Node.js Web App runtime, use the
+PHP deployment in **Option B** below. It includes `api/ai-reasoning.php` and
+`.htaccess` for the Gemini request and SPA routing.
+
 ## Recommended Hosting Option
 
 Use Hostinger **Node.js Web App hosting** if your plan supports it. It is simpler than VPS because Hostinger handles the Node runtime, process management, SSL, and redeployments.
@@ -59,7 +63,9 @@ If `aiEnabled` is `false`, the app still opens but AI features fall back or show
 
 ## Required Environment Variables
 
-Set these in Hostinger. Do not commit real keys to Git.
+For Node.js Web App or VPS deployments, set these in Hostinger/server. For
+Business Web Hosting PHP deployments, use the private key file described in
+Option B instead. Do not commit real keys to Git.
 
 ```ini
 NODE_ENV=production
@@ -157,7 +163,98 @@ Confirm:
 - `/api/health` returns `status: ok`.
 - If a Gemini key is configured, `aiEnabled` is `true`.
 
-## Option B: Deploy on Hostinger VPS
+## Option B: Deploy on Hostinger Business Web Hosting with PHP
+
+Use this option when hPanel does not show **Node.js** or **Deployment settings**.
+The frontend is static and PHP securely calls Gemini from the server.
+
+### Build and upload
+
+Run locally:
+
+```powershell
+cd "C:\2.pvt\AIProjects\software\i can do waht now"
+npm install
+npm run build
+```
+
+Upload the **contents of `dist/`**, not the `dist` folder itself, directly into
+the domain's `public_html`:
+
+```text
+public_html/index.html
+public_html/.htaccess
+public_html/assets/
+public_html/api/ai-reasoning.php
+public_html/api/gemini-key.php
+```
+
+Character images must be directly here:
+
+```text
+public_html/assets/Characters/starlight.png
+public_html/assets/Characters/vance.png
+public_html/assets/Characters/rift.png
+public_html/assets/Characters/aria solis.png
+public_html/assets/Characters/markus thorne.png
+public_html/assets/Characters/evelyn cross.png
+```
+
+Linux hosting is case-sensitive. Test this URL after uploading:
+
+```text
+https://icandowhatnow.jfkproductionstech.com/assets/Characters/starlight.png
+```
+
+### Store the Gemini API key securely
+
+The build creates a safe placeholder at `dist/api/gemini-key.php` and uploads
+it to the API folder. After uploading, open this file in Hostinger File Manager:
+
+```text
+public_html/api/gemini-key.php
+```
+
+Its contents must be:
+
+```php
+<?php
+return 'YOUR_REAL_GEMINI_API_KEY';
+```
+
+The placeholder initially contains `return '';`. Replace it with the real key
+only on Hostinger. Do not put the real key in the project source or GitHub.
+
+Expected Hostinger layout:
+
+```text
+public_html/
+├── index.html
+├── .htaccess
+├── assets/
+└── api/
+    ├── ai-reasoning.php
+    └── gemini-key.php
+```
+
+Never put the real key in React source, `public/`, `dist/`, a browser-visible
+`.env`, or GitHub. The PHP endpoint loads this file automatically, while
+`.htaccess` blocks browsers from downloading it.
+
+### Test the PHP API
+
+The browser should call:
+
+```text
+POST https://icandowhatnow.jfkproductionstech.com/api/ai-reasoning
+```
+
+If it returns `404`, confirm that `api/ai-reasoning.php` is directly under
+`public_html/api/` and that `.htaccess` is directly under `public_html/`.
+If it reports that the key is not configured, check the spelling and location
+of `api/gemini-key.php`. `.htaccess` blocks browsers from downloading that key.
+
+## Option C: Deploy on Hostinger VPS
 
 Use this if you have a VPS plan and SSH access.
 

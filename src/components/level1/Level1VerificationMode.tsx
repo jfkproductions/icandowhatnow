@@ -63,6 +63,7 @@ interface VerificationModeProps {
   state: UserGameState;
   onUpdateState: (updater: (prev: UserGameState) => UserGameState) => void;
   onSelectLevel: (lvl: GameLevel) => void;
+  onBeforeContinueToLevel3?: () => void;
   onBackToModeSelect: () => void;
   onOpenHelp?: () => void;
   onOpenCharacterModal?: () => void;
@@ -82,6 +83,7 @@ export const Level1VerificationMode: React.FC<VerificationModeProps> = ({
   state,
   onUpdateState,
   onSelectLevel,
+  onBeforeContinueToLevel3,
   onBackToModeSelect,
   onOpenHelp,
   onOpenCharacterModal
@@ -427,6 +429,9 @@ export const Level1VerificationMode: React.FC<VerificationModeProps> = ({
   if (showResults && verificationResult) {
     const localType = determineMBTIType(verificationResult.local);
     const officialType = verificationResult.official ? determineMBTIType(verificationResult.official) : null;
+    // When the assessment has been officially verified, use that result as the
+    // canonical display type. The local score remains available in the matrix.
+    const displayType = officialType || localType;
 
     return (
       <div className="w-full max-w-5xl mx-auto px-2 sm:px-4 py-4 space-y-4">
@@ -468,10 +473,10 @@ export const Level1VerificationMode: React.FC<VerificationModeProps> = ({
                 <span>Official Assessment Complete</span>
               </div>
               <h2 className="text-3xl sm:text-4xl font-black text-white uppercase tracking-tight font-mono">
-                {localType.code}
+                {displayType.code}
               </h2>
               <p className="text-indigo-300 font-mono text-xs italic">
-                "{localType.role}"
+                "{displayType.role}"
               </p>
             </div>
 
@@ -509,6 +514,10 @@ export const Level1VerificationMode: React.FC<VerificationModeProps> = ({
               <button
                 onClick={() => {
                   soundEngine.playPop();
+                  if (onBeforeContinueToLevel3) {
+                    onBeforeContinueToLevel3();
+                    return;
+                  }
                   onSelectLevel('LEVEL3_IKIGAI');
                 }}
                 className="px-5 py-2 rounded-xl text-xs font-mono font-bold bg-rose-600 hover:bg-rose-500 text-white shadow-lg shadow-rose-600/30 transition-all flex items-center gap-1.5 uppercase"
@@ -528,12 +537,12 @@ export const Level1VerificationMode: React.FC<VerificationModeProps> = ({
           {/* 5D Trait Stability & Polarity Matrix (ETH Zurich MiT) */}
           <TraitStabilityGauge
             scores={verificationResult.local}
-            resolvedType={localType.code}
+            resolvedType={displayType.code}
           />
 
           {/* Interactive 3-Style Cognitive Priming (MBTI-in-Thoughts) */}
           <CognitivePrimingCard
-            resolvedType={localType.code}
+            resolvedType={displayType.code}
             allowSwitching={true}
           />
 

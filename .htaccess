@@ -1,0 +1,15 @@
+Options -MultiViews
+RewriteEngine On
+
+# Keep the PHP API endpoint from being handled by the SPA fallback.
+RewriteRule ^api/ai-reasoning/?$ api/ai-reasoning.php [L,QSA]
+RewriteRule ^api/generate-story-dilemma/?$ api/generate-story-dilemma.php [L,QSA]
+RewriteRule ^api/personality-dossier-careers/?$ api/personality-dossier-careers.php [L,QSA]
+RewriteRule ^api/ai-coach-agentic/?$ api/ai-coach-agentic.php [L,QSA]
+RewriteRule ^api/gemini-key\.php$ - [F,L]
+
+# Let real files (including assets) pass through; route SPA pages to index.html.
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+RewriteRule ^ index.html [L]

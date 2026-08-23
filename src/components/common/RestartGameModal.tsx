@@ -86,8 +86,8 @@ export const RestartGameModal: React.FC<RestartGameModalProps> = ({
           <button
             onClick={() => {
               soundEngine.playSuccess();
-              onConfirmRestart(keepCharacter);
               onClose();
+              onConfirmRestart(keepCharacter);
             }}
             className="px-5 py-2 rounded-xl text-xs font-mono font-bold text-white bg-rose-600 hover:bg-rose-500 shadow-lg shadow-rose-600/30 transition-all flex items-center gap-1.5 uppercase"
           >

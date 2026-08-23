@@ -153,7 +153,8 @@ export const MBTI_PRIMING_PROFILES: Record<string, MBTIPrimingProfile> = {
 
 // Helper to get a profile by type
 export function getPrimingProfile(type: string, style: PrimingStyle = 'implicit'): MBTIPrimingProfile {
-  const profile = MBTI_PRIMING_PROFILES[type.toUpperCase()];
+  const normalizedType = type.trim().toUpperCase().match(/^[EI][NS][TF][JP]/)?.[0] || '';
+  const profile = MBTI_PRIMING_PROFILES[normalizedType];
   if (!profile) return MBTI_PRIMING_PROFILES.INTJ; // fallback
   return { ...profile, explicit: profile.explicit, implicit: profile.implicit, minimal: profile.minimal };
 }
