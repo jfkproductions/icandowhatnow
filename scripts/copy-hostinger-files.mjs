@@ -11,6 +11,7 @@ cpSync(resolve(root, 'api', 'ai-reasoning.php'), resolve(api, 'ai-reasoning.php'
 cpSync(resolve(root, 'api', 'generate-story-dilemma.php'), resolve(api, 'generate-story-dilemma.php'));
 cpSync(resolve(root, 'api', 'personality-dossier-careers.php'), resolve(api, 'personality-dossier-careers.php'));
 cpSync(resolve(root, 'api', 'ai-coach-agentic.php'), resolve(api, 'ai-coach-agentic.php'));
+cpSync(resolve(root, 'api', 'sims-director.php'), resolve(api, 'sims-director.php'));
 cpSync(resolve(root, 'api', 'gemini-key.php'), resolve(api, 'gemini-key.php'));
 
 if (!existsSync(resolve(dist, 'assets', 'Characters', 'starlight.png'))) {
