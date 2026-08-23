@@ -59,9 +59,12 @@ export const GameHub: React.FC<GameHubProps> = ({
     (state.level1Completed ? 1 : 0) +
     (state.level2Completed ? 1 : 0) +
     (state.level3Completed ? 1 : 0) +
-    (state.level4Completed ? 1 : 0);
+    (state.level4Completed ? 1 : 0) +
+    (state.level5Completed ? 1 : 0) +
+    (state.level6Completed ? 1 : 0) +
+    (state.level7Completed ? 1 : 0);
 
-  const fidelityPct = Math.round((completedCount / 4) * 100);
+  const fidelityPct = Math.round((completedCount / 7) * 100);
 
   const handleLevelNavigation = (lvl: GameLevel, isLocked: boolean, unlockNotice: string) => {
     if (isLocked) {
@@ -130,7 +133,7 @@ export const GameHub: React.FC<GameHubProps> = ({
           </div>
 
           {/* Stepper Timeline & Progress */}
-          <div className="mt-8 pt-6 border-t border-slate-800/90 grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <div className="mt-8 pt-6 border-t border-slate-800/90 grid grid-cols-2 sm:grid-cols-8 gap-3">
             {/* 01 Story Quest */}
             <div className="flex items-center gap-2.5">
               <div
@@ -209,6 +212,69 @@ export const GameHub: React.FC<GameHubProps> = ({
                 <p className="text-xs font-bold uppercase text-white">Arcade</p>
                 <p className="text-[10px] text-slate-400 font-mono">
                   {state.level4Completed ? `${state.level4ArcadeData?.totalScore || 0} Score` : !state.level3Completed ? 'Locked' : '3 Rounds'}
+                </p>
+              </div>
+            </div>
+
+            {/* 05 Real World Sims */}
+            <div className="flex items-center gap-2.5">
+              <div
+                className={`w-7 h-7 rounded-lg flex items-center justify-center font-mono font-bold text-xs border ${
+                  state.level5Completed
+                    ? 'bg-emerald-500 text-white border-emerald-400 shadow-md shadow-emerald-500/30'
+                    : !state.level4Completed
+                    ? 'bg-slate-900 text-slate-600 border-slate-800'
+                    : 'bg-slate-800 text-emerald-300 border-slate-700'
+                }`}
+              >
+                {state.level5Completed ? '✓' : !state.level4Completed ? '🔒' : '05'}
+              </div>
+              <div>
+                <p className="text-xs font-bold uppercase text-white">Real World</p>
+                <p className="text-[10px] text-slate-400 font-mono">
+                  {state.level5Completed ? 'Complete' : !state.level4Completed ? 'Locked' : 'Career Sims'}
+                </p>
+              </div>
+            </div>
+
+            {/* 06 World Needs */}
+            <div className="flex items-center gap-2.5">
+              <div
+                className={`w-7 h-7 rounded-lg flex items-center justify-center font-mono font-bold text-xs border ${
+                  state.level6Completed
+                    ? 'bg-sky-500 text-white border-sky-400 shadow-md shadow-sky-500/30'
+                    : !state.level5Completed
+                    ? 'bg-slate-900 text-slate-600 border-slate-800'
+                    : 'bg-slate-800 text-sky-300 border-slate-700'
+                }`}
+              >
+                {state.level6Completed ? '✓' : !state.level5Completed ? '🔒' : '06'}
+              </div>
+              <div>
+                <p className="text-xs font-bold uppercase text-white">World Needs</p>
+                <p className="text-[10px] text-slate-400 font-mono">
+                  {state.level6Completed ? 'Complete' : !state.level5Completed ? 'Locked' : 'Allocate Hours'}
+                </p>
+              </div>
+            </div>
+
+            {/* 07 Re-Forge */}
+            <div className="flex items-center gap-2.5">
+              <div
+                className={`w-7 h-7 rounded-lg flex items-center justify-center font-mono font-bold text-xs border ${
+                  state.level7Completed
+                    ? 'bg-violet-500 text-white border-violet-400 shadow-md shadow-violet-500/30'
+                    : !state.level6Completed
+                    ? 'bg-slate-900 text-slate-600 border-slate-800'
+                    : 'bg-slate-800 text-violet-300 border-slate-700'
+                }`}
+              >
+                {state.level7Completed ? '✓' : !state.level6Completed ? '🔒' : '07'}
+              </div>
+              <div>
+                <p className="text-xs font-bold uppercase text-white">Re-Forge</p>
+                <p className="text-[10px] text-slate-400 font-mono">
+                  {state.level7Completed ? 'Complete' : !state.level6Completed ? 'Locked' : 'Ikigai Nexus'}
                 </p>
               </div>
             </div>

@@ -15,6 +15,7 @@ import { CharacterCreationModal } from './components/common/CharacterCreationMod
 import { RestartGameModal } from './components/common/RestartGameModal';
 import { StoryVideo, StoryVideoModal } from './components/common/StoryVideoModal';
 import { soundEngine } from './services/audio';
+import { canAccessLevel } from './services/progression';
 import { IntroPosterModal } from './components/common/IntroPosterModal';
 import {
   GAME_INTRO_VIDEO,
@@ -111,6 +112,15 @@ export default function App() {
     if (lvl === 'LEVEL4_ARCADE' && !gameState.level3Completed) {
       soundEngine.playPop();
       alert('🔒 Complete Level 3: Ikigai Matrix to unlock Level 4: Arcade Lightning Round!');
+      return;
+    }
+    if ((lvl === 'LEVEL5_SIMS' || lvl === 'LEVEL6_WORLD' || lvl === 'LEVEL7_REFORGE') && !canAccessLevel(gameState, lvl)) {
+      soundEngine.playPop();
+      alert(lvl === 'LEVEL5_SIMS'
+        ? '🔒 Complete Level 4: Arcade Lightning to enter the Real World!'
+        : lvl === 'LEVEL6_WORLD'
+          ? '🔒 Complete Level 5 to unlock The World Needs You!'
+          : '🔒 Complete Level 6 to unlock the Ikigai Re-Forge!');
       return;
     }
 

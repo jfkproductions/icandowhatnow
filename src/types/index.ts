@@ -13,7 +13,33 @@ export type GameLevel =
   | 'LEVEL4_SYNTHESIS'
   | 'LEVEL1_PERSONALITY'
   | 'LEVEL2_IKIGAI'
-  | 'LEVEL3_SYNTHESIS';
+  | 'LEVEL3_SYNTHESIS'
+  | 'LEVEL5_SIMS'
+  | 'LEVEL6_WORLD'
+  | 'LEVEL7_REFORGE';
+
+export type ConflictStyle = 'COMPETING' | 'COLLABORATING' | 'COMPROMISING' | 'AVOIDING' | 'ACCOMMODATING';
+export type CareerRating = 'LOVED_IT' | 'IT_IS_FINE' | 'HATED_IT';
+export interface CareerTaskStep { prompt: string; options: Array<{ label: string; correct: boolean }>; timeLimitSec: number; }
+export interface CareerTrialScenario { id: string; careerTitle: string; category: string; briefing: string; tasks: CareerTaskStep[]; salaryRange: string; marketNote?: string; }
+export interface ConflictNode { id: string; prompt: string; choices: Array<{ id: string; label: string; style: ConflictStyle; outcome: string }>; }
+export interface ConflictScenario { id: string; title: string; severity: 1 | 2 | 3; setup: string; npcName: string; nodes: ConflictNode[]; }
+export interface NewsItem { id: string; headline: string; source: string; hotJob?: string; }
+export interface KioskBrief { generatedAt: string; headlines: NewsItem[]; hotJobs: NewsItem[]; isOffline: boolean; }
+export interface HobbyActivityDef { id: string; label: string; description: string; }
+export interface WorldNeedsCard { id: string; causeTitle: string; summary: string; sourceHeadline?: string; alignedTags: string[]; }
+export interface ReforgePillarVerdict { pillar: IkigaiPillar; verdict: 'CONFIRMED' | 'ADJUSTED' | 'CHALLENGED'; confidence: number; reasoning: string; suggestedTags: string[]; }
+export interface SimsSessionData {
+  startedAt: string; endedAt?: string; elapsedSeconds: number;
+  careersTried: Array<{ careerId: string; title: string; rating?: CareerRating; timeSpentMs?: number }>;
+  hobbyAdopted?: string; hobbyPlaySeconds: Record<string, number>;
+  conflictStyles: Array<{ encounterId: string; styles: ConflictStyle[] }>;
+  newsReactions: Array<{ itemId: string; stance: 'WOULD_TAKE' | 'NOT_FOR_ME'; headline: string }>;
+  quitReason?: 'time-up' | 'user' | 'completed';
+}
+export interface Level6WorldData { allocatedHours: Record<string, number>; rejectedIds: string[]; completedAt?: string; }
+export interface Level7ReforgeData { verdicts: ReforgePillarVerdict[]; loveConfirmed: string[]; dontLove: string[]; hate: string[]; ikigaiNexusScore: number; completedAt?: string; }
+export interface GameEvent { ts: string; level: GameLevel | 'GLOBAL'; type: string; payload?: Record<string, unknown>; }
 
 export type GameMode = 'PIVOT_30_40' | 'GENERAL_DISCOVERY';
 
@@ -239,6 +265,9 @@ export interface UserGameState {
   level2Completed: boolean;
   level3Completed?: boolean;
   level4Completed?: boolean;
+  level5Completed?: boolean;
+  level6Completed?: boolean;
+  level7Completed?: boolean;
   level1StoryData?: {
     choices: Record<string, 'A' | 'B'>;
     customActions?: Record<string, string>;
@@ -269,6 +298,9 @@ export interface UserGameState {
     strongestSignal: string;
     completedAt?: string;
   };
+  level5SimsData?: SimsSessionData;
+  level6WorldData?: Level6WorldData;
+  level7ReforgeData?: Level7ReforgeData;
   currentLevel: GameLevel;
   aiConfig: AiConfig;
   personality: {

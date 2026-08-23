@@ -12,6 +12,9 @@ export const DEFAULT_INITIAL_STATE: UserGameState = {
   level2Completed: false,
   level3Completed: false,
   level4Completed: false,
+  level5Completed: false,
+  level6Completed: false,
+  level7Completed: false,
   currentLevel: 'HUB',
   aiConfig: {
     provider: 'google',
