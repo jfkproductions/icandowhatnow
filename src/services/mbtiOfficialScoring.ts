@@ -18,7 +18,8 @@ export interface OfficialMBTIScores {
 }
 
 export interface MBTIVerificationResult {
-  scores: OfficialMBTIScores;
+  local: OfficialMBTIScores;
+  official?: OfficialMBTIScores;
   type: string;           // e.g., 'INTJ-A'
   role: string;           // e.g., 'The Architect'
   isVerified: boolean;    // true if from official 16personalities.com
@@ -244,15 +245,7 @@ export function createVerificationResult(
   localScores: ReturnType<typeof scoreOfficialMBTI>,
   officialScores?: { energy: number; mind: number; nature: number; tactics: number; identity: number },
   verificationSource: 'official' | 'local' | 'hybrid' = 'local'
-): {
-  local: ReturnType<typeof scoreOfficialMBTI>;
-  official?: typeof officialScores;
-  type: string;
-  role: string;
-  isVerified: boolean;
-  verificationSource: 'official' | 'local' | 'hybrid';
-  confidence?: number;
-} {
+): MBTIVerificationResult {
   const localType = determineMBTIType(localScores);
   
   let officialType: MBTITypeResult | undefined;
