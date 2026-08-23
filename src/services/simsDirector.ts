@@ -16,7 +16,7 @@ async function postDirector<T>(state: UserGameState, body: Record<string, unknow
     if (!res.ok) throw new Error(`director ${res.status}`);
     const json = await res.json();
     if (!json?.ok) throw new Error('director not ok');
-    return json.data as T;
+    return validate ? validate(json.data) : json.data as T;
   } catch {
     return fallback;
   } finally {
