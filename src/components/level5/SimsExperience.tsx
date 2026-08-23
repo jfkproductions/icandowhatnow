@@ -1,9 +1,9 @@
 import { CameraControls, Environment, Html, RoundedBox, Sky } from '@react-three/drei';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { AccumulativeShadows, RandomizedLight } from '@react-three/drei';
 import { useAtomValue } from 'jotai';
 import { useEffect, useRef } from 'react';
-import { activeZoneAtom, playerPosAtom } from './simsAtoms';
+import { activeZoneAtom, playerPosAtom, walkingAtom } from './simsAtoms';
+import { PlayerAvatar } from './PlayerAvatar';
 
 export const ZONE_CAMERA: Record<string, { pos: [number, number, number]; target: [number, number, number] }> = {
   HOME: { pos: [0, 4, 8], target: [0, 0, 0] },
@@ -17,6 +17,7 @@ function CameraRig() {
   const controls = useRef<any>(null);
   const zone = useAtomValue(activeZoneAtom);
   const grid = useAtomValue(playerPosAtom);
+  const walking = useAtomValue(walkingAtom);
   useEffect(() => {
     const preset = ZONE_CAMERA[zone];
     if (!controls.current || !preset) return;
@@ -24,14 +25,13 @@ function CameraRig() {
     controls.current.setTarget(...preset.target, true);
   }, [zone]);
   useFrame(() => {
-    if (!controls.current) return;
+    // follow-cam only while the avatar is walking; otherwise preset transitions finish untouched
+    if (!controls.current || !walking) return;
     const x = grid[0], z = grid[1];
     controls.current.setTarget(x, 0, z, true);
     // keep gentle follow offset only when far from station focus
-    const p = ZONE_CAMERA[zone];
     const dist = Math.hypot(controls.current.getPosition().x - x, controls.current.getPosition().z - z);
     if (dist > 14) controls.current.setPosition(x + 4, 5, z + 4, true);
-    else if (p) controls.current.setPosition(...p.pos, true);
   });
   return (
     <CameraControls ref={controls} mouseButtons={{ left: 0, middle: 0, right: 0, wheel: 0 }} touches={{ one: 0, two: 0, three: 0 }} />
@@ -54,7 +54,7 @@ function Ground({ onWalkTo }: { onWalkTo?: (g: [number, number]) => void }) {
       </mesh>
       {/* paths */}
       {[[-7, 0], [7, 0], [0, -8], [4, 1]].map(([px, pz], i) => (
-        <mesh key={i} position={[px, 0.01, pz]} rotation-x={-Math.PI / 2}>
+        <mesh key={i} position={[px, 0.01, pz]} rotation-x={-Math.PI / 2} receiveShadow>
           <planeGeometry args={[3, 14]} />
           <meshStandardMaterial color="#c9b18c" />
         </mesh>
@@ -100,12 +100,22 @@ export function SimsExperience({ onZoneClick, onWalkTo }: { onZoneClick: (zone: 
       <Sky sunPosition={[100, 20, 100]} />
       <Environment preset="city" />
       <ambientLight intensity={0.5} />
-      <directionalLight position={[10, 12, 6]} intensity={1.2} castShadow shadow-mapSize={[1024, 1024]} />
+      {/* ortho shadow frustum covers the full 44x44 world */}
+      <directionalLight
+        position={[10, 12, 6]}
+        intensity={1.2}
+        castShadow
+        shadow-mapSize={[2048, 2048]}
+        shadow-camera-left={-24}
+        shadow-camera-right={24}
+        shadow-camera-top={24}
+        shadow-camera-bottom={-24}
+        shadow-camera-near={1}
+        shadow-camera-far={60}
+      />
       <Ground onWalkTo={onWalkTo} />
-      <AccumulativeShadows frames={60} scale={44} position={[0, 0.001, 0]} color="#1f2937" opacity={0.7}>
-        <RandomizedLight amount={6} radius={8} position={[10, 12, 6]} />
-      </AccumulativeShadows>
       <WorldStations onZoneClick={onZoneClick} />
+      <PlayerAvatar />
       <CameraRig />
     </Canvas>
   );

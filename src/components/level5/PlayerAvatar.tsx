@@ -3,15 +3,17 @@ import { useFrame } from '@react-three/fiber';
 import { useAtom } from 'jotai';
 import { useRef } from 'react';
 import * as THREE from 'three';
-import { playerPosAtom } from './simsAtoms';
+import { playerPosAtom, walkingAtom } from './simsAtoms';
 
 const SPEED = 3.2;
 
 export function PlayerAvatar() {
   const [target] = useAtom(playerPosAtom);
+  const [, setWalking] = useAtom(walkingAtom);
   const group = useRef<THREE.Group>(null);
   const pos = useRef(new THREE.Vector3(target[0], 0, target[1]));
   const clock = useRef(0);
+  const walkingRef = useRef(false);
 
   useFrame((_, delta) => {
     if (!group.current) return;
@@ -19,12 +21,14 @@ export function PlayerAvatar() {
     const t = new THREE.Vector3(target[0], 0, target[1]);
     const dist = pos.current.distanceTo(t);
     if (dist > 0.05) {
+      if (!walkingRef.current) { walkingRef.current = true; setWalking(true); }
       const step = Math.min(SPEED * delta, dist);
       pos.current.lerp(t, step / dist);
       group.current.position.set(pos.current.x, Math.abs(Math.sin(clock.current * 10)) * 0.06, pos.current.z);
       const dir = Math.atan2(t.x - pos.current.x, t.z - pos.current.z);
       group.current.rotation.y = dir;
     } else {
+      if (walkingRef.current) { walkingRef.current = false; setWalking(false); }
       group.current.position.set(pos.current.x, Math.sin(clock.current * 2) * 0.01, pos.current.z);
     }
   });

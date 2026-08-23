@@ -23,6 +23,11 @@ import {
   getLevel2CompletionVideo
 } from './services/storyVideoFlow';
 
+// Lazy so three.js/R3F never enters the main bundle until first L5 entry
+const Level5SimsWorld = React.lazy(() =>
+  import('./components/level5/Level5SimsWorld').then((m) => ({ default: m.Level5SimsWorld }))
+);
+
 const LEVEL_1_START_VIDEOS: StoryVideo[] = [
   {
     title: 'Your Journey Begins',
@@ -292,6 +297,13 @@ export default function App() {
             onUpdateState={updateState}
             onSelectLevel={handleSelectLevel}
           />
+        )}
+
+        {/* Level 5: Sims World */}
+        {gameState.currentLevel === 'LEVEL5_SIMS' && (
+          <React.Suspense fallback={<div className="p-10 text-center font-mono text-slate-400">Loading the Real World…</div>}>
+            <Level5SimsWorld state={gameState} onUpdateState={updateState} onSelectLevel={handleSelectLevel} />
+          </React.Suspense>
         )}
 
         {/* Level 4 / Synthesis: Profile Status, AI Council & Pivot Blueprint */}
