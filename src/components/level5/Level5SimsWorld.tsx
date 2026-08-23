@@ -7,6 +7,7 @@ import { activeZoneAtom, playerPosAtom, SimsZone } from './simsAtoms';
 import { CareerTrialModal } from './CareerTrialModal';
 import { ConflictDialogueModal, dominantStyle } from './ConflictDialogueModal';
 import { HobbyActivityModal } from './HobbyActivityModal';
+import { NewsKioskFeed } from './NewsKioskFeed';
 import { SimsExperience } from './SimsExperience';
 import { useSimsSession } from './useSimsSession';
 
@@ -188,22 +189,7 @@ export const Level5SimsWorld: React.FC<Level5SimsWorldProps> = ({ state, onUpdat
             onDone={() => setActiveEncounter(null)}
           />
         )}
-        {zone === 'KIOSK' && (
-          <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/70 p-4">
-            <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-[#111827] p-6 shadow-2xl">
-              <div className="flex items-start justify-between gap-3">
-                <h3 className="font-mono text-lg font-black uppercase text-white">📰 News Kiosk</h3>
-                <button
-                  className="px-2 py-1 rounded-lg text-[10px] font-mono font-bold uppercase bg-slate-800 border border-slate-600 text-slate-200 hover:bg-slate-700"
-                  onClick={closeModal}
-                >
-                  ✕ Close
-                </button>
-              </div>
-              <p className="mt-3 text-sm font-mono text-slate-400">Daily news briefs arrive in the next build.</p>
-            </div>
-          </div>
-        )}
+        {zone === 'KIOSK' && <NewsKioskFeed state={state} session={s} onClose={closeModal} />}
       </div>
 
       {completion.complete && !state.level5Completed && (
