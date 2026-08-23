@@ -1,19 +1,30 @@
 import React, { useEffect, useState } from 'react';
 import { useAtom, useSetAtom } from 'jotai';
-import { GameLevel, UserGameState } from '../../types';
+import { ConflictStyle, GameLevel, UserGameState } from '../../types';
 import { recordEvent } from '../../services/eventRecorder';
 import { evaluateSimsCompletion, HOBBY_ACTIVITIES } from '../../services/simsDirectorContracts';
 import { activeZoneAtom, playerPosAtom, SimsZone } from './simsAtoms';
 import { CareerTrialModal } from './CareerTrialModal';
+import { ConflictDialogueModal, dominantStyle } from './ConflictDialogueModal';
 import { HobbyActivityModal } from './HobbyActivityModal';
 import { SimsExperience } from './SimsExperience';
 import { useSimsSession } from './useSimsSession';
 
-// Zone modals land as tasks arrive: ConflictModal, KioskModal
-const ZONE_PLACEHOLDER: Record<Exclude<SimsZone, 'HOME' | 'CAREER' | 'HOBBY'>, { title: string; blurb: string }> = {
-  COMMUNITY: { title: '🏛 Community Hall', blurb: 'Conflict encounters arrive in the next build.' },
-  KIOSK: { title: '📰 News Kiosk', blurb: 'Daily news briefs arrive in the next build.' }
-};
+interface EncounterSlot {
+  severity: 1 | 2 | 3;
+  encounterId: string;
+  label: string;
+}
+
+const ENCOUNTER_SLOTS: EncounterSlot[] = [
+  { severity: 1, encounterId: 'community-conflict-1', label: 'A small friction' },
+  { severity: 2, encounterId: 'community-conflict-2', label: 'A real grievance' },
+  { severity: 3, encounterId: 'community-conflict-3', label: 'A heavy ask' }
+];
+
+function slotStyles(sessionData: ReturnType<typeof useSimsSession>['sessionData'], encounterId: string): ConflictStyle[] {
+  return sessionData.conflictStyles.find((c) => c.encounterId === encounterId)?.styles ?? [];
+}
 
 interface Level5SimsWorldProps {
   state: UserGameState;
@@ -31,6 +42,7 @@ export const Level5SimsWorld: React.FC<Level5SimsWorldProps> = ({ state, onUpdat
   const setPos = useSetAtom(playerPosAtom);
   const s = useSimsSession({ state, onUpdateState });
   const [pausedUi, setPausedUi] = useState(false);
+  const [activeEncounter, setActiveEncounter] = useState<EncounterSlot | null>(null);
   const completion = evaluateSimsCompletion(s.sessionData);
 
   useEffect(() => {
@@ -124,25 +136,74 @@ export const Level5SimsWorld: React.FC<Level5SimsWorldProps> = ({ state, onUpdat
         {/* Zone modal host — real modals land per task; placeholders cover the rest */}
         {zone === 'CAREER' && <CareerTrialModal state={state} session={s} onClose={closeModal} />}
         {zone === 'HOBBY' && <HobbyActivityModal session={s} onClose={closeModal} />}
-        {zone !== 'HOME' && zone !== 'CAREER' && zone !== 'HOBBY' && (() => {
-          const ph = ZONE_PLACEHOLDER[zone];
-          return (
-            <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/70 p-4">
-              <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-[#111827] p-6 shadow-2xl">
-                <div className="flex items-start justify-between gap-3">
-                  <h3 className="font-mono text-lg font-black uppercase text-white">{ph.title}</h3>
-                  <button
-                    className="px-2 py-1 rounded-lg text-[10px] font-mono font-bold uppercase bg-slate-800 border border-slate-600 text-slate-200 hover:bg-slate-700"
-                    onClick={closeModal}
-                  >
-                    ✕ Close
-                  </button>
-                </div>
-                <p className="mt-3 text-sm font-mono text-slate-400">{ph.blurb}</p>
+        {zone === 'COMMUNITY' && !activeEncounter && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/70 p-4">
+            <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-[#111827] p-6 shadow-2xl animate-fadeIn relative">
+              <button
+                className="absolute top-4 right-4 z-10 px-2 py-1 rounded-lg text-[10px] font-mono font-bold uppercase bg-slate-800 border border-slate-600 text-slate-200 hover:bg-slate-700"
+                onClick={closeModal}
+              >
+                ✕ Close
+              </button>
+              <div className="pr-14">
+                <h3 className="font-mono text-lg font-black uppercase text-white">🏛 Community Hall</h3>
+                <p className="mt-1 text-xs font-mono text-slate-400">Three conversations are waiting, each thornier than the last. There is no winning style — just how you show up.</p>
+                <ul className="mt-4 space-y-2">
+                  {ENCOUNTER_SLOTS.map((slot) => {
+                    const done = slotStyles(s.sessionData, slot.encounterId).length > 0;
+                    const dom = dominantStyle(slotStyles(s.sessionData, slot.encounterId));
+                    return (
+                      <li key={slot.encounterId}>
+                        <button
+                          disabled={done}
+                          className={`w-full text-left rounded-xl border p-4 transition ${done ? 'border-emerald-800/60 bg-emerald-950/20 opacity-80' : 'border-slate-700 bg-[#0b1220] hover:border-violet-500'}`}
+                          onClick={() => setActiveEncounter(slot)}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono font-bold text-white">{slot.label}</span>
+                            {done && dom ? (
+                              <span className="shrink-0 px-2 py-0.5 rounded bg-emerald-900/60 border border-emerald-700 text-[10px] font-mono font-bold uppercase text-emerald-300">{dom}</span>
+                            ) : (
+                              <span className="shrink-0 text-[10px] font-mono tracking-widest text-violet-300">{'●'.repeat(slot.severity)}{'○'.repeat(3 - slot.severity)}</span>
+                            )}
+                          </div>
+                          <p className="mt-1 text-[11px] font-mono text-slate-500">
+                            {done ? 'Already handled — your approach was logged.' : `Severity ${slot.severity}/3 · one conversation`}
+                          </p>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
             </div>
-          );
-        })()}
+          </div>
+        )}
+        {zone === 'COMMUNITY' && activeEncounter && (
+          <ConflictDialogueModal
+            state={state}
+            severity={activeEncounter.severity}
+            encounterId={activeEncounter.encounterId}
+            recordConflict={s.recordConflict}
+            onDone={() => setActiveEncounter(null)}
+          />
+        )}
+        {zone === 'KIOSK' && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/70 p-4">
+            <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-[#111827] p-6 shadow-2xl">
+              <div className="flex items-start justify-between gap-3">
+                <h3 className="font-mono text-lg font-black uppercase text-white">📰 News Kiosk</h3>
+                <button
+                  className="px-2 py-1 rounded-lg text-[10px] font-mono font-bold uppercase bg-slate-800 border border-slate-600 text-slate-200 hover:bg-slate-700"
+                  onClick={closeModal}
+                >
+                  ✕ Close
+                </button>
+              </div>
+              <p className="mt-3 text-sm font-mono text-slate-400">Daily news briefs arrive in the next build.</p>
+            </div>
+          </div>
+        )}
       </div>
 
       {completion.complete && !state.level5Completed && (
