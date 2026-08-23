@@ -88,7 +88,7 @@ export function computeTrialParams(tags: { goodAt: string[]; pays: string[] }): 
 export function evaluateSimsCompletion(s: SimsSessionData) {
   const careersOk = s.careersTried.length >= 5;
   const hobbyOk = !!s.hobbyAdopted;
-  const conflictsOk = s.conflictStyles.filter((c) => c.styles.length > 0).length >= 2;
+  const conflictsOk = s.conflictStyles.filter((c) => c.styles.length > 0).length >= 3;
   return { complete: careersOk && hobbyOk && conflictsOk, careersOk, hobbyOk, conflictsOk };
 }
 

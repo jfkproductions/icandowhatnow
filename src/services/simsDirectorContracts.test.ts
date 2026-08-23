@@ -36,7 +36,7 @@ const t6 = () => {
   const s: SimsSessionData = { ...baseSession,
     careersTried: Array.from({ length: 5 }, (_, i) => ({ careerId: `c${i}`, title: `T${i}` })),
     hobbyAdopted: 'painting',
-    conflictStyles: [{ encounterId: 'e1', styles: ['COLLABORATING' as const] }, { encounterId: 'e2', styles: ['COMPROMISING' as const] }]
+    conflictStyles: [{ encounterId: 'e1', styles: ['COLLABORATING' as const] }, { encounterId: 'e2', styles: ['COMPROMISING' as const] }, { encounterId: 'e3', styles: ['COMPETING' as const] }]
   };
   assert.deepStrictEqual(evaluateSimsCompletion(s), { complete: true, careersOk: true, hobbyOk: true, conflictsOk: true });
   assert.strictEqual(evaluateSimsCompletion(baseSession).complete, false);
