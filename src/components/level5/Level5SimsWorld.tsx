@@ -45,6 +45,7 @@ export const Level5SimsWorld: React.FC<Level5SimsWorldProps> = ({ state, onUpdat
   const [pausedUi, setPausedUi] = useState(false);
   const [activeEncounter, setActiveEncounter] = useState<EncounterSlot | null>(null);
   const completion = evaluateSimsCompletion(s.sessionData);
+  const timeUp = s.remainingSeconds === 0;
 
   useEffect(() => {
     setZone('HOME');
@@ -202,6 +203,26 @@ export const Level5SimsWorld: React.FC<Level5SimsWorldProps> = ({ state, onUpdat
         >
           Finish Level 5 — Real World Survived ✔
         </button>
+      )}
+
+      {timeUp && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-[#111827] p-6 shadow-2xl animate-fadeIn text-center">
+            <h2 className="font-mono text-2xl font-black uppercase text-white">⏰ Time&apos;s up!</h2>
+            <ul className="mt-4 space-y-1.5 text-[11px] font-mono text-left">
+              <li className="text-slate-300">Careers tried: {s.sessionData.careersTried.length}/5</li>
+              <li className="text-slate-300">Hobby adopted: {s.sessionData.hobbyAdopted ?? 'none'}</li>
+              <li className="text-slate-300">Conflicts resolved: {s.sessionData.conflictStyles.length}/3</li>
+              <li className="text-slate-300">Time in world: {Math.floor(s.elapsedSeconds / 60)} min</li>
+            </ul>
+            <button
+              className="mt-6 w-full py-3 rounded-xl font-mono font-black uppercase bg-amber-500 text-slate-950"
+              onClick={() => onSelectLevel('HUB')}
+            >
+              Save &amp; Return to Hub
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

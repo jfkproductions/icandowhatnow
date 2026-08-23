@@ -1,4 +1,4 @@
-import { CameraControls, Environment, Html, RoundedBox, Sky } from '@react-three/drei';
+import { CameraControls, Html, RoundedBox, Sky } from '@react-three/drei';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { useAtomValue } from 'jotai';
 import { useEffect, useRef } from 'react';
@@ -98,7 +98,6 @@ export function SimsExperience({ onZoneClick, onWalkTo }: { onZoneClick: (zone: 
   return (
     <Canvas shadows camera={{ position: [0, 4, 8], fov: 50 }} className="w-full h-full">
       <Sky sunPosition={[100, 20, 100]} />
-      <Environment preset="city" />
       <ambientLight intensity={0.5} />
       {/* ortho shadow frustum covers the full 44x44 world */}
       <directionalLight

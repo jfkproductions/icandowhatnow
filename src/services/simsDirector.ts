@@ -1,8 +1,9 @@
 import { UserGameState, CareerTrialScenario, ConflictScenario, KioskBrief, ReforgePillarVerdict, WorldNeedsCard } from '../types';
 import { sanitizeGameStateForServer, sanitizeAiConfigForServer } from './aiConfig';
 import { FALLBACK_CAREER_TRIALS, FALLBACK_CONFLICTS, FALLBACK_KIOSK, FALLBACK_WORLD_CARDS, buildEvidenceSummary } from './simsDirectorContracts';
+import { validateCareerTrials, validateConflictScenario, validateKioskBrief, validateReforgeVerdicts, validateWorldNeedsCards } from './simsDirectorContracts';
 
-async function postDirector<T>(state: UserGameState, body: Record<string, unknown>, fallback: T, timeoutMs = 20000): Promise<T> {
+async function postDirector<T>(state: UserGameState, body: Record<string, unknown>, fallback: T, validate?: (v: unknown) => T, timeoutMs = 20000): Promise<T> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
@@ -24,17 +25,17 @@ async function postDirector<T>(state: UserGameState, body: Record<string, unknow
 }
 
 export function fetchCareerTrials(state: UserGameState) {
-  return postDirector<CareerTrialScenario[]>(state, { action: 'career_trials' }, FALLBACK_CAREER_TRIALS);
+  return postDirector<CareerTrialScenario[]>(state, { action: 'career_trials' }, FALLBACK_CAREER_TRIALS, validateCareerTrials);
 }
 export function fetchConflict(state: UserGameState, severity: 1 | 2 | 3) {
   const fb = FALLBACK_CONFLICTS[severity - 1];
-  return postDirector<ConflictScenario>(state, { action: 'conflict', conflictSeverity: severity }, fb);
+  return postDirector<ConflictScenario>(state, { action: 'conflict', conflictSeverity: severity }, fb, validateConflictScenario);
 }
 export function fetchKioskBrief(state: UserGameState) {
-  return postDirector<KioskBrief>(state, { action: 'kiosk' }, FALLBACK_KIOSK);
+  return postDirector<KioskBrief>(state, { action: 'kiosk' }, FALLBACK_KIOSK, validateKioskBrief);
 }
 export function fetchWorldNeedsCards(state: UserGameState) {
-  return postDirector<WorldNeedsCard[]>(state, { action: 'world_cards' }, FALLBACK_WORLD_CARDS);
+  return postDirector<WorldNeedsCard[]>(state, { action: 'world_cards' }, FALLBACK_WORLD_CARDS, validateWorldNeedsCards);
 }
 
 const REFORGE_PILLARS = ['LOVE', 'GOOD_AT', 'PAID_FOR', 'WORLD_NEEDS', 'HATE_AVOID'] as const;
@@ -64,5 +65,5 @@ function localReforgeFallback(state: UserGameState): ReforgePillarVerdict[] {
 }
 
 export function fetchReforgeAudit(state: UserGameState) {
-  return postDirector<ReforgePillarVerdict[]>(state, { action: 'reforge_audit', evidenceSummary: buildEvidenceSummary(state) }, localReforgeFallback(state));
+  return postDirector<ReforgePillarVerdict[]>(state, { action: 'reforge_audit', evidenceSummary: buildEvidenceSummary(state) }, localReforgeFallback(state), validateReforgeVerdicts);
 }
