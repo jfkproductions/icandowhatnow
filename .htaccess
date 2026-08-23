@@ -6,6 +6,7 @@ RewriteRule ^api/ai-reasoning/?$ api/ai-reasoning.php [L,QSA]
 RewriteRule ^api/generate-story-dilemma/?$ api/generate-story-dilemma.php [L,QSA]
 RewriteRule ^api/personality-dossier-careers/?$ api/personality-dossier-careers.php [L,QSA]
 RewriteRule ^api/ai-coach-agentic/?$ api/ai-coach-agentic.php [L,QSA]
+RewriteRule ^api/sims-director/?$ api/sims-director.php [L,QSA]
 RewriteRule ^api/gemini-key\.php$ - [F,L]
 
 # Let real files (including assets) pass through; route SPA pages to index.html.
