@@ -38,10 +38,17 @@ function CameraRig() {
   );
 }
 
-function Ground() {
+function Ground({ onWalkTo }: { onWalkTo?: (g: [number, number]) => void }) {
   return (
     <>
-      <mesh rotation-x={-Math.PI / 2} receiveShadow>
+      <mesh
+        rotation-x={-Math.PI / 2}
+        receiveShadow
+        onPointerDown={(e) => {
+          if (!onWalkTo) return;
+          onWalkTo([Math.round(e.point.x), Math.round(e.point.z)]);
+        }}
+      >
         <planeGeometry args={[44, 44]} />
         <meshStandardMaterial color="#3f7d4e" />
       </mesh>
@@ -87,14 +94,14 @@ export function WorldStations({ onZoneClick }: { onZoneClick: (z: any) => void }
   );
 }
 
-export function SimsExperience({ onZoneClick }: { onZoneClick: (zone: 'HOME' | 'CAREER' | 'HOBBY' | 'COMMUNITY' | 'KIOSK') => void }) {
+export function SimsExperience({ onZoneClick, onWalkTo }: { onZoneClick: (zone: 'HOME' | 'CAREER' | 'HOBBY' | 'COMMUNITY' | 'KIOSK') => void; onWalkTo?: (g: [number, number]) => void }) {
   return (
     <Canvas shadows camera={{ position: [0, 4, 8], fov: 50 }} className="w-full h-full">
       <Sky sunPosition={[100, 20, 100]} />
       <Environment preset="city" />
       <ambientLight intensity={0.5} />
       <directionalLight position={[10, 12, 6]} intensity={1.2} castShadow shadow-mapSize={[1024, 1024]} />
-      <Ground />
+      <Ground onWalkTo={onWalkTo} />
       <AccumulativeShadows frames={60} scale={44} position={[0, 0.001, 0]} color="#1f2937" opacity={0.7}>
         <RandomizedLight amount={6} radius={8} position={[10, 12, 6]} />
       </AccumulativeShadows>
