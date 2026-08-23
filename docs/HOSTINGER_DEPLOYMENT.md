@@ -14,8 +14,18 @@ The app is one Node.js server:
 - The server listens on port `3000` in `server.ts`.
 
 For Hostinger Business Web Hosting without a Node.js Web App runtime, use the
-PHP deployment in **Option B** below. It includes `api/ai-reasoning.php` and
-`.htaccess` for the Gemini request and SPA routing.
+PHP deployment in **Option B** below. It includes the PHP mirrors for every
+AI endpoint (`ai-reasoning.php`, `generate-story-dilemma.php`,
+`personality-dossier-careers.php`, `ai-coach-agentic.php`, and
+`sims-director.php` for Levels 5–7) plus `.htaccess` routing.
+
+> **Levels 5–7 note:** The Sims world, World Needs and Re-Forge levels call
+> `POST /api/sims-director`. On Node deployments it runs from
+> `api/sims-director.ts` (bundled into `dist/server.cjs`, with Gemini Google
+> Search grounding + Code Execution); on PHP deployments the
+> `api/sims-director.php` mirror serves it. Both fall back to bundled offline
+> scenario packs when no AI key is configured — the game is fully playable
+> either way.
 
 ## Recommended Hosting Option
 
@@ -158,9 +168,10 @@ https://your-domain.com/api/health
 
 Confirm:
 
-- Game loads.
-- Level 1 and Level 2 screens load.
+- Game loads and the Hub shows **7 level steps**.
+- Levels 1–7 unlock in order; Level 5 (Sims world) loads its 3D scene.
 - `/api/health` returns `status: ok`.
+- `POST /api/sims-director` with `{"action":"kiosk","userProfile":{},"aiConfig":{}}` returns `ok: true`.
 - If a Gemini key is configured, `aiEnabled` is `true`.
 
 ## Option B: Deploy on Hostinger Business Web Hosting with PHP
@@ -186,8 +197,15 @@ public_html/index.html
 public_html/.htaccess
 public_html/assets/
 public_html/api/ai-reasoning.php
+public_html/api/generate-story-dilemma.php
+public_html/api/personality-dossier-careers.php
+public_html/api/ai-coach-agentic.php
+public_html/api/sims-director.php
 public_html/api/gemini-key.php
 ```
+
+The build script (`npm run build`) copies all of these automatically into
+`dist/`. If any file is missing from `dist/api/`, re-run the build.
 
 Character images must be directly here:
 
@@ -234,6 +252,10 @@ public_html/
 ├── assets/
 └── api/
     ├── ai-reasoning.php
+    ├── generate-story-dilemma.php
+    ├── personality-dossier-careers.php
+    ├── ai-coach-agentic.php
+    ├── sims-director.php
     └── gemini-key.php
 ```
 
@@ -249,10 +271,23 @@ The browser should call:
 POST https://icandowhatnow.jfkproductionstech.com/api/ai-reasoning
 ```
 
-If it returns `404`, confirm that `api/ai-reasoning.php` is directly under
-`public_html/api/` and that `.htaccess` is directly under `public_html/`.
-If it reports that the key is not configured, check the spelling and location
-of `api/gemini-key.php`. `.htaccess` blocks browsers from downloading that key.
+Test the Levels 5–7 endpoint too (works with or without a key; without one it
+returns `isFallback: true` with offline content):
+
+```powershell
+Invoke-RestMethod -Uri "https://icandowhatnow.jfkproductionstech.com/api/sims-director" `
+  -Method Post -ContentType "application/json" `
+  -Body '{"action":"kiosk","userProfile":{},"aiConfig":{}}'
+```
+
+Expected JSON: `ok: true` and either live or fallback data.
+
+If any endpoint returns `404`, confirm the matching `api/*.php` file is
+directly under `public_html/api/` and that `.htaccess` is directly under
+`public_html/`. The `.htaccess` rewrite rules for each endpoint must sit above
+the SPA fallback block. If it reports that the key is not configured, check the
+spelling and location of `api/gemini-key.php`. `.htaccess` blocks browsers from
+downloading that key.
 
 ## Option C: Deploy on Hostinger VPS
 
