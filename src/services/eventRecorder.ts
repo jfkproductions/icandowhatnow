@@ -15,6 +15,7 @@ export function recordEvent(level: GameEvent['level'], type: string, payload?: R
   const storage = safeStorage();
   let log: GameEvent[] = [];
   try { log = JSON.parse(storage?.getItem(EVENT_LOG_KEY) || '[]'); } catch { log = []; }
+  if (!Array.isArray(log)) log = [];
   log.push(event);
   let serialized = JSON.stringify(log);
   while (serialized.length > MAX_LOG_BYTES && log.length > 1) {
@@ -25,7 +26,10 @@ export function recordEvent(level: GameEvent['level'], type: string, payload?: R
 }
 
 export function getEventLog(): GameEvent[] {
-  try { return JSON.parse(safeStorage()?.getItem(EVENT_LOG_KEY) || '[]'); } catch { return []; }
+  try {
+    const parsed = JSON.parse(safeStorage()?.getItem(EVENT_LOG_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch { return []; }
 }
 
 export function getEventsByType(type: string): GameEvent[] {

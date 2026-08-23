@@ -26,5 +26,15 @@ const t3 = () => {
   assert.strictEqual(getEventLog().length, 0);
   assert.strictEqual(JSON.parse(store[EVENT_LOG_KEY]).length, 0);
 };
-[t1, t2, t3].forEach((t, i) => { try { t(); console.log(`t${i + 1} PASS`); } catch (e) { console.error(`t${i + 1} FAIL`, e); process.exit(1); } });
+const t4 = () => {
+  store[EVENT_LOG_KEY] = 'null';
+  recordEvent('LEVEL5_SIMS', 'x');
+  assert.strictEqual(getEventLog().length, 1);
+};
+const t5 = () => {
+  store[EVENT_LOG_KEY] = '{"a":1}';
+  assert.deepStrictEqual(getEventLog(), []);
+  assert.deepStrictEqual(getEventsByType('x'), []);
+};
+[t1, t2, t3, t4, t5].forEach((t, i) => { try { t(); console.log(`t${i + 1} PASS`); } catch (e) { console.error(`t${i + 1} FAIL`, e); process.exit(1); } });
 console.log('ALL EVENT RECORDER TESTS PASS');
