@@ -4,6 +4,7 @@ import { resolvePersonalityType, calculateTopCareers } from '../../services/scor
 import { soundEngine } from '../../services/audio';
 import { useTextToSpeech } from '../../hooks/useTextToSpeech';
 import { AudioDownloader } from './AudioDownloader';
+import { getEventLog } from '../../services/eventRecorder';
 import {
   X,
   Download,
@@ -318,6 +319,38 @@ Discovered with Ikigai Quest Game.`;
           >
             <Download className="w-4 h-4" />
             <span>Download Certificate</span>
+          </button>
+
+          <button
+            onClick={() => {
+              const payload = {
+                exportedAt: new Date().toISOString(),
+                profile: {
+                  mbti: state.personality.resolvedType,
+                  ikigai: state.ikigai
+                },
+                levels: {
+                  l1Story: state.level1StoryData,
+                  l2Assessment: state.level2AssessmentData,
+                  l3Ikigai: state.level3IkigaiData,
+                  l4Arcade: state.level4ArcadeData,
+                  l5Sims: state.level5SimsData,
+                  l6World: state.level6WorldData,
+                  l7Reforge: state.level7ReforgeData
+                },
+                eventLog: getEventLog()
+              };
+              const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+              const link = document.createElement('a');
+              link.href = URL.createObjectURL(blob);
+              link.download = `journey-${Date.now()}.json`;
+              link.click();
+              URL.revokeObjectURL(link.href);
+            }}
+            className="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-mono font-bold uppercase bg-[#111827] hover:bg-slate-800 text-violet-300 border border-slate-700 transition-colors flex items-center justify-center gap-2"
+          >
+            <Download className="w-4 h-4" />
+            <span>Export Journey JSON</span>
           </button>
         </div>
       </div>

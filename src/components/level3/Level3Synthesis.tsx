@@ -262,6 +262,90 @@ export const Level3Synthesis: React.FC<Level3Props> = ({
         </div>
       </div>
 
+      {/* Real-World Evidence Panel (Levels 5-7) — renders only when data exists */}
+      {(state.level5SimsData || state.level6WorldData || state.level7ReforgeData) && (
+        <div className="rounded-2xl bg-[#1E293B] border border-violet-900/50 p-5 space-y-4 shadow-xl">
+          <div className="flex items-center gap-2 border-b border-slate-800 pb-3">
+            <Target className="w-5 h-5 text-violet-400" />
+            <h2 className="text-sm font-bold font-mono text-white uppercase tracking-wider">
+              Real-World Evidence (Levels 5–7)
+            </h2>
+          </div>
+
+          {state.level5SimsData && (() => {
+            const l5 = state.level5SimsData!;
+            const loved = l5.careersTried.filter((c) => c.rating === 'LOVED_IT').map((c) => c.title);
+            const hated = l5.careersTried.filter((c) => c.rating === 'HATED_IT').map((c) => c.title);
+            const styleTally: Record<string, number> = {};
+            for (const enc of l5.conflictStyles) for (const s of enc.styles) styleTally[s] = (styleTally[s] || 0) + 1;
+            const dominant = Object.entries(styleTally).sort((a, b) => b[1] - a[1])[0]?.[0] ?? '—';
+            return (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+                <div className="rounded-xl bg-[#111827] border border-slate-700 p-3">
+                  <p className="text-slate-500 uppercase text-[10px]">Careers Tried</p>
+                  <p className="text-white text-lg font-black">{l5.careersTried.length}/5</p>
+                </div>
+                <div className="rounded-xl bg-[#111827] border border-slate-700 p-3">
+                  <p className="text-slate-500 uppercase text-[10px]">Loved / Hated</p>
+                  <p className="text-emerald-300 truncate">{loved.join(', ') || '—'}</p>
+                  <p className="text-rose-300 truncate">{hated.join(', ') || '—'}</p>
+                </div>
+                <div className="rounded-xl bg-[#111827] border border-slate-700 p-3">
+                  <p className="text-slate-500 uppercase text-[10px]">Hobby Adopted</p>
+                  <p className="text-white text-lg font-black">{l5.hobbyAdopted ?? '—'}</p>
+                </div>
+                <div className="rounded-xl bg-[#111827] border border-slate-700 p-3">
+                  <p className="text-slate-500 uppercase text-[10px]">Conflict Style</p>
+                  <p className="text-white text-sm font-black">{dominant.replace(/_/g, ' ').toLowerCase()}</p>
+                </div>
+              </div>
+            );
+          })()}
+
+          {state.level6WorldData && Object.keys(state.level6WorldData.allocatedHours).length > 0 && (
+            <div className="text-xs font-mono text-slate-300">
+              <span className="text-cyan-300 uppercase text-[10px] font-bold">World Needs causes funded: </span>
+              {Object.entries(state.level6WorldData.allocatedHours)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 3)
+                .map(([id, h]) => `${id} (${h}h)`)
+                .join(' · ')}
+            </div>
+          )}
+
+          {state.level7ReforgeData && (
+            <div className="space-y-2">
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-mono text-slate-400 uppercase">Ikigai Nexus Score</span>
+                <div className="flex-1 h-2 rounded-full bg-slate-800 overflow-hidden max-w-xs">
+                  <div
+                    className="h-full bg-gradient-to-r from-indigo-500 to-violet-500"
+                    style={{ width: `${Math.min(100, Math.max(0, state.level7ReforgeData.ikigaiNexusScore))}%` }}
+                  />
+                </div>
+                <span className="text-white font-mono font-black text-sm">{state.level7ReforgeData.ikigaiNexusScore}</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {state.level7ReforgeData.verdicts.map((v) => (
+                  <div key={v.pillar} className="flex items-center justify-between gap-2 rounded-lg bg-[#111827] border border-slate-700 px-3 py-2">
+                    <span className="text-[11px] font-mono font-bold text-white">{v.pillar.replace(/_/g, ' ')}</span>
+                    <span className={`text-[10px] font-mono font-black uppercase px-2 py-0.5 rounded border ${
+                      v.verdict === 'CONFIRMED'
+                        ? 'border-emerald-500/40 text-emerald-300'
+                        : v.verdict === 'ADJUSTED'
+                          ? 'border-amber-500/40 text-amber-300'
+                          : 'border-rose-500/40 text-rose-300'
+                    }`}>
+                      {v.verdict} · {Math.round(v.confidence * 100)}%
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* AI Data Fidelity & Completeness Banner */}
       <div className="rounded-2xl bg-[#111827] border border-slate-800 p-5 space-y-4 shadow-xl">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
