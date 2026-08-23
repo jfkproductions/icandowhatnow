@@ -796,16 +796,19 @@ Directly address ${playerName}. Provide a concise, motivating, structured respon
 
   app.post("/api/sims-director", async (req, res) => {
     const { action, userProfile, aiConfig, conflictSeverity = 1 } = req.body || {};
+    const asArr = (v: unknown): string[] => Array.isArray(v) ? v.map((x) => String(x)) : [];
     const ikigai = userProfile?.ikigai || {};
     const resolvedType = userProfile?.personality?.resolvedType || 'UNSPECIFIED';
-    const profileLine = `MBTI ${resolvedType}; Love: ${(ikigai.loveTags || []).join(', ') || '?'}; GoodAt: ${(ikigai.goodAtTags || []).join(', ') || '?'}; PaidFor: ${(ikigai.paysTags || []).join(', ') || '?'}; WorldNeeds: ${(ikigai.worldNeedsTags || []).join(', ') || '?'}; Avoid: ${(ikigai.hateAvoidTags || []).join(', ') || '?'}`;
+    const profileLine = `MBTI ${resolvedType}; Love: ${asArr(ikigai.loveTags).join(', ') || '?'}; GoodAt: ${asArr(ikigai.goodAtTags).join(', ') || '?'}; PaidFor: ${asArr(ikigai.paysTags).join(', ') || '?'}; WorldNeeds: ${asArr(ikigai.worldNeedsTags).join(', ') || '?'}; Avoid: ${asArr(ikigai.hateAvoidTags).join(', ') || '?'}`;
+    const severityCandidate = Math.min(2, Math.max(0, Number(conflictSeverity) - 1));
+    const severity = Number.isFinite(severityCandidate) ? severityCandidate : 0;
 
     // Deterministic parameters ("code interpreter" equivalent for non-Google providers)
-    const params = computeTrialParams({ goodAt: ikigai.goodAtTags || [], pays: ikigai.paysTags || [] });
+    const params = computeTrialParams({ goodAt: asArr(ikigai.goodAtTags), pays: asArr(ikigai.paysTags) });
 
     let headlines: Array<{ id: string; headline: string; source: string; hotJob?: string }> = [];
     try {
-      const focus = encodeURIComponent(`${(ikigai.worldNeedsTags || ['technology'])[0] || 'technology'} OR jobs`);
+      const focus = encodeURIComponent(`${asArr(ikigai.worldNeedsTags)[0] || 'technology'} OR jobs`);
       headlines = await fetchLiveHeadlines(focus);
     } catch { headlines = []; }
 
@@ -826,7 +829,7 @@ Directly address ${playerName}. Provide a concise, motivating, structured respon
       },
       world_cards: {
         system: 'You are an impact-sector analyst for a game about what the world needs.',
-        user: `Headlines now: ${headlines.slice(0, 6).map((h) => h.headline).join(' | ') || 'none'}. Player WorldNeeds tags: ${(ikigai.worldNeedsTags || []).join(', ')}. Avoid tags: ${(ikigai.hateAvoidTags || []).join(', ')}. Generate 6 real-world cause cards grounded in those headlines when possible. ${jsonContract('[{"id":"w1","causeTitle":"...","summary":"<=180 chars","sourceHeadline":"optional matching headline","alignedTags":["..."]}]')}`
+        user: `Headlines now: ${headlines.slice(0, 6).map((h) => h.headline).join(' | ') || 'none'}. Player WorldNeeds tags: ${asArr(ikigai.worldNeedsTags).join(', ')}. Avoid tags: ${asArr(ikigai.hateAvoidTags).join(', ')}. Generate 6 real-world cause cards grounded in those headlines when possible. ${jsonContract('[{"id":"w1","causeTitle":"...","summary":"<=180 chars","sourceHeadline":"optional matching headline","alignedTags":["..."]}]')}`
       }
     };
 
@@ -836,7 +839,7 @@ Directly address ${playerName}. Provide a concise, motivating, structured respon
     const fallbackFor = () => {
       switch (action) {
         case 'career_trials': return { data: FALLBACK_CAREER_TRIALS, validate: validateCareerTrials };
-        case 'conflict': return { data: FALLBACK_CONFLICTS[Math.min(2, Math.max(0, Number(conflictSeverity) - 1))], validate: validateConflictScenario };
+        case 'conflict': return { data: FALLBACK_CONFLICTS[severity], validate: validateConflictScenario };
         case 'kiosk': return { data: FALLBACK_KIOSK, validate: validateKioskBrief };
         default: return { data: FALLBACK_WORLD_CARDS, validate: validateWorldNeedsCards };
       }
