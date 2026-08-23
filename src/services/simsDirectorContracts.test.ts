@@ -2,6 +2,7 @@ import assert from 'assert';
 import {
   validateCareerTrials, validateConflictScenario, validateKioskBrief, validateWorldNeedsCards,
   computeTrialParams, evaluateSimsCompletion, scoreWorldAllocation,
+  validateReforgeVerdicts, buildEvidenceSummary,
   FALLBACK_CAREER_TRIALS, FALLBACK_CONFLICTS, FALLBACK_KIOSK, FALLBACK_WORLD_CARDS, HOBBY_ACTIVITIES
 } from './simsDirectorContracts';
 import { SimsSessionData } from '../types';
@@ -48,5 +49,25 @@ const t7 = () => {
   const res2 = scoreWorldAllocation([card], {}, [card.id], [], ['Micromanagement']);
   assert.ok(res2.rejectedDealbreakers >= 0 && res2.worldNeedsBoost.length <= 5);
 };
-[t1, t2, t3, t4, t5, t6, t7].forEach((t, i) => { try { t(); console.log(`t${i + 1} PASS`); } catch (e) { console.error(`t${i + 1} FAIL`, e); process.exit(1); } });
+const t8 = () => {
+  const verdicts = (['LOVE', 'GOOD_AT', 'PAID_FOR', 'WORLD_NEEDS', 'HATE_AVOID'] as const).map((pillar) => ({
+    pillar, verdict: 'CONFIRMED', confidence: 5, reasoning: 'evidence', suggestedTags: ['a', 'b']
+  }));
+  const out = validateReforgeVerdicts(verdicts);
+  assert.strictEqual(out.length, 5);
+  assert.strictEqual(out[0].confidence, 1);
+  assert.deepStrictEqual(validateReforgeVerdicts(verdicts), out);
+};
+const t9 = () => {
+  assert.throws(() => validateReforgeVerdicts([{ pillar: 'FOO', verdict: 'CONFIRMED' }, { pillar: 'LOVE', verdict: 'CONFIRMED' }, { pillar: 'GOOD_AT', verdict: 'CONFIRMED' }, { pillar: 'PAID_FOR', verdict: 'CONFIRMED' }, { pillar: 'WORLD_NEEDS', verdict: 'CONFIRMED' }]));
+  assert.throws(() => validateReforgeVerdicts([{ pillar: 'LOVE', verdict: 'CONFIRMED' }, { pillar: 'GOOD_AT', verdict: 'CONFIRMED' }, { pillar: 'PAID_FOR', verdict: 'CONFIRMED' }]));
+  assert.throws(() => validateReforgeVerdicts('nope'));
+  const s: any = {
+    level5SimsData: { careersTried: [{ careerId: 'c1', title: 'Nurse', rating: 'LOVED_IT' }], hobbyAdopted: 'guitar', conflictStyles: [{ encounterId: 'e1', styles: ['COLLABORATING'] }], newsReactions: [{ itemId: 'n1', stance: 'WOULD_TAKE', headline: 'x' }] },
+    level6WorldData: { allocatedHours: { 'world-clean-current': 6 }, rejectedIds: [] }
+  };
+  const summary = buildEvidenceSummary(s);
+  assert.ok(summary.includes('CAREERS:') && summary.includes('HOBBY: guitar') && summary.includes('COLLABORATINGx1') && summary.includes('would_take=1') && summary.includes('world-clean-current:6h'));
+};
+[t1, t2, t3, t4, t5, t6, t7, t8, t9].forEach((t, i) => { try { t(); console.log(`t${i + 1} PASS`); } catch (e) { console.error(`t${i + 1} FAIL`, e); process.exit(1); } });
 console.log('ALL CONTRACT TESTS PASS');

@@ -1,6 +1,7 @@
 import type { Express } from 'express';
 import {
   computeTrialParams, validateCareerTrials, validateConflictScenario, validateKioskBrief, validateWorldNeedsCards,
+  validateReforgeVerdicts, buildEvidenceSummary,
   FALLBACK_CAREER_TRIALS, FALLBACK_CONFLICTS, FALLBACK_KIOSK, FALLBACK_WORLD_CARDS
 } from '../src/services/simsDirectorContracts';
 
@@ -46,7 +47,7 @@ export function registerSimsDirectorRoute(app: Express, deps: SimsDirectorDeps):
   const { executeAiGeneration, getDefaultAiClient, fetchLiveHeadlines } = deps;
 
   app.post("/api/sims-director", async (req, res) => {
-    const { action, userProfile, aiConfig, conflictSeverity = 1 } = req.body || {};
+    const { action, userProfile, aiConfig, conflictSeverity = 1, evidenceSummary } = req.body || {};
     const asArr = (v: unknown): string[] => Array.isArray(v) ? v.map((x) => String(x)) : [];
     const ikigai = userProfile?.ikigai || {};
     const resolvedType = userProfile?.personality?.resolvedType || 'UNSPECIFIED';
@@ -81,6 +82,10 @@ export function registerSimsDirectorRoute(app: Express, deps: SimsDirectorDeps):
       world_cards: {
         system: 'You are an impact-sector analyst for a game about what the world needs.',
         user: `Headlines now: ${headlines.slice(0, 6).map((h) => h.headline).join(' | ') || 'none'}. Player WorldNeeds tags: ${asArr(ikigai.worldNeedsTags).join(', ')}. Avoid tags: ${asArr(ikigai.hateAvoidTags).join(', ')}. Generate 6 real-world cause cards grounded in those headlines when possible. ${jsonContract('[{"id":"w1","causeTitle":"...","summary":"<=180 chars","sourceHeadline":"optional matching headline","alignedTags":["..."]}]')}`
+      },
+      reforge_audit: {
+        system: 'You are an ikigai auditor reviewing gameplay evidence.',
+        user: `Evidence summary: ${String(evidenceSummary || 'no evidence provided').slice(0, 2000)}. Profile: ${profileLine}. For EACH pillar (LOVE, GOOD_AT, PAID_FOR, WORLD_NEEDS, HATE_AVOID) return verdict CONFIRMED/ADJUSTED/CHALLENGED with confidence 0-1, reasoning <=160 chars citing evidence, suggestedTags (0-4 new tags). ${jsonContract('[{"pillar":"LOVE","verdict":"CONFIRMED","confidence":0.8,"reasoning":"...","suggestedTags":["..."]}]')}`
       }
     };
 
@@ -92,6 +97,15 @@ export function registerSimsDirectorRoute(app: Express, deps: SimsDirectorDeps):
         case 'career_trials': return { data: FALLBACK_CAREER_TRIALS, validate: validateCareerTrials };
         case 'conflict': return { data: FALLBACK_CONFLICTS[severity], validate: validateConflictScenario };
         case 'kiosk': return { data: FALLBACK_KIOSK, validate: validateKioskBrief };
+        case 'reforge_audit': {
+          const tags = { LOVE: asArr(ikigai.loveTags), GOOD_AT: asArr(ikigai.goodAtTags), PAID_FOR: asArr(ikigai.paysTags), WORLD_NEEDS: asArr(ikigai.worldNeedsTags), HATE_AVOID: asArr(ikigai.hateAvoidTags) };
+          const fb = (['LOVE', 'GOOD_AT', 'PAID_FOR', 'WORLD_NEEDS', 'HATE_AVOID'] as const).map((pillar) => ({
+            pillar, verdict: 'CONFIRMED', confidence: 0.5,
+            reasoning: 'Deterministic offline audit - connect an AI key for evidence-based reasoning.',
+            suggestedTags: tags[pillar].slice(0, 2)
+          }));
+          return { data: fb, validate: validateReforgeVerdicts };
+        }
         default: return { data: FALLBACK_WORLD_CARDS, validate: validateWorldNeedsCards };
       }
     };
@@ -129,6 +143,7 @@ export function registerSimsDirectorRoute(app: Express, deps: SimsDirectorDeps):
       if (action === 'career_trials') data = validateCareerTrials(parsed);
       else if (action === 'conflict') data = validateConflictScenario(parsed);
       else if (action === 'kiosk') data = validateKioskBrief(parsed);
+      else if (action === 'reforge_audit') data = validateReforgeVerdicts(parsed);
       else data = validateWorldNeedsCards(parsed);
       return res.json({ ok: true, data, isFallback: false });
     } catch (err: any) {

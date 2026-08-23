@@ -9,6 +9,7 @@ import { Level2IkigaiSorting } from './components/level2/Level2IkigaiSorting';
 import { Level3Synthesis } from './components/level3/Level3Synthesis';
 import { Level4ArcadeLightning } from './components/level4/Level4ArcadeLightning';
 import { Level6WorldNeeds } from './components/level6/Level6WorldNeeds';
+import { Level7Reforge } from './components/level7/Level7Reforge';
 import { PurposeCardModal } from './components/common/PurposeCardModal';
 import { SettingsModal } from './components/game/SettingsModal';
 import { HowToPlayModal } from './components/common/HowToPlayModal';
@@ -310,6 +311,15 @@ export default function App() {
         {/* Level 6: The World Needs You */}
         {gameState.currentLevel === 'LEVEL6_WORLD' && (
           <Level6WorldNeeds
+            state={gameState}
+            onUpdateState={updateState}
+            onSelectLevel={handleSelectLevel}
+          />
+        )}
+
+        {/* Level 7: Ikigai Re-Forge */}
+        {gameState.currentLevel === 'LEVEL7_REFORGE' && (
+          <Level7Reforge
             state={gameState}
             onUpdateState={updateState}
             onSelectLevel={handleSelectLevel}

@@ -1,4 +1,4 @@
-import { CareerRating, CareerTrialScenario, ConflictScenario, HobbyActivityDef, KioskBrief, NewsItem, SimsSessionData, WorldNeedsCard } from '../types';
+import { CareerRating, CareerTrialScenario, ConflictScenario, HobbyActivityDef, IkigaiPillar, KioskBrief, NewsItem, ReforgePillarVerdict, SimsSessionData, UserGameState, WorldNeedsCard } from '../types';
 
 const isStr = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0;
 
@@ -459,3 +459,59 @@ export const HOBBY_ACTIVITIES: HobbyActivityDef[] = [
   { id: 'cooking', label: 'Community Kitchen', description: 'Cook a dish for a neighbor.' },
   { id: 'creative-writing', label: 'Writing Bench', description: 'One page, no edits allowed.' }
 ];
+
+
+const REFORGE_PILLARS: IkigaiPillar[] = ['LOVE', 'GOOD_AT', 'PAID_FOR', 'WORLD_NEEDS', 'HATE_AVOID'];
+const REFORGE_VERDICTS = ['CONFIRMED', 'ADJUSTED', 'CHALLENGED'];
+
+export function validateReforgeVerdicts(v: unknown): ReforgePillarVerdict[] {
+  if (!Array.isArray(v) || v.length !== REFORGE_PILLARS.length) throw new Error('reforge verdicts must be an array of 5');
+  const seen = new Set<string>();
+  return v.map((raw: any, i: number) => {
+    if (!REFORGE_PILLARS.includes(raw?.pillar)) throw new Error(`verdict[${i}] invalid pillar`);
+    if (seen.has(raw.pillar)) throw new Error(`verdict[${i}] duplicate pillar`);
+    seen.add(raw.pillar);
+    if (!REFORGE_VERDICTS.includes(raw?.verdict)) throw new Error(`verdict[${i}] invalid verdict`);
+    const confidence = typeof raw?.confidence === 'number' && Number.isFinite(raw.confidence)
+      ? Math.min(1, Math.max(0, raw.confidence))
+      : 0.5;
+    return {
+      pillar: raw.pillar as IkigaiPillar,
+      verdict: raw.verdict,
+      confidence,
+      reasoning: typeof raw?.reasoning === 'string' ? raw.reasoning.slice(0, 200) : '',
+      suggestedTags: Array.isArray(raw?.suggestedTags) ? raw.suggestedTags.map(String).slice(0, 4) : []
+    };
+  });
+}
+
+export function buildEvidenceSummary(state: UserGameState): string {
+  const l5 = state.level5SimsData;
+  const lines: string[] = [];
+  if (l5) {
+    const tally: Record<string, string[]> = { LOVED_IT: [], IT_IS_FINE: [], HATED_IT: [] };
+    for (const c of l5.careersTried) {
+      if (c.rating) tally[c.rating].push(c.title);
+    }
+    lines.push(`CAREERS: loved=[${tally.LOVED_IT.join(', ')}] fine=[${tally.IT_IS_FINE.join(', ')}] hated=[${tally.HATED_IT.join(', ')}]`);
+    lines.push(`HOBBY: ${l5.hobbyAdopted ?? 'none adopted'}`);
+    const styleTally: Record<string, number> = {};
+    for (const enc of l5.conflictStyles) {
+      for (const s of enc.styles) styleTally[s] = (styleTally[s] || 0) + 1;
+    }
+    lines.push(`CONFLICTS: ${Object.entries(styleTally).map(([k, n]) => `${k}x${n}`).join(', ') || 'none'}`);
+    const wouldTake = l5.newsReactions.filter((r) => r.stance === 'WOULD_TAKE').length;
+    const notForMe = l5.newsReactions.filter((r) => r.stance === 'NOT_FOR_ME').length;
+    lines.push(`NEWS: would_take=${wouldTake} not_for_me=${notForMe}`);
+  } else {
+    lines.push('L5: no sims session recorded');
+  }
+  const l6 = state.level6WorldData;
+  if (l6) {
+    const causes = Object.entries(l6.allocatedHours).sort((a, b) => b[1] - a[1]).map(([id, h]) => `${id}:${h}h`);
+    lines.push(`WORLD: allocated=[${causes.join(', ') || 'none'}] rejected=${l6.rejectedIds.length}`);
+  } else {
+    lines.push('WORLD: no allocation recorded');
+  }
+  return lines.join('\n');
+}
