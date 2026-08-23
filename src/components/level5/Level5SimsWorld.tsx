@@ -4,12 +4,12 @@ import { GameLevel, UserGameState } from '../../types';
 import { recordEvent } from '../../services/eventRecorder';
 import { evaluateSimsCompletion, HOBBY_ACTIVITIES } from '../../services/simsDirectorContracts';
 import { activeZoneAtom, playerPosAtom, SimsZone } from './simsAtoms';
+import { CareerTrialModal } from './CareerTrialModal';
 import { SimsExperience } from './SimsExperience';
 import { useSimsSession } from './useSimsSession';
 
-// Zone modals land as tasks arrive: CareerTrialModal, HobbyModal, ConflictModal, KioskModal
-const ZONE_PLACEHOLDER: Record<Exclude<SimsZone, 'HOME'>, { title: string; blurb: string }> = {
-  CAREER: { title: '💼 Career Plaza', blurb: 'Job trials arrive in the next build.' },
+// Zone modals land as tasks arrive: HobbyModal, ConflictModal, KioskModal
+const ZONE_PLACEHOLDER: Record<Exclude<SimsZone, 'HOME' | 'CAREER'>, { title: string; blurb: string }> = {
   HOBBY: { title: '🎨 Hobby Garden', blurb: 'Hobby activities arrive in the next build.' },
   COMMUNITY: { title: '🏛 Community Hall', blurb: 'Conflict encounters arrive in the next build.' },
   KIOSK: { title: '📰 News Kiosk', blurb: 'Daily news briefs arrive in the next build.' }
@@ -121,8 +121,9 @@ export const Level5SimsWorld: React.FC<Level5SimsWorldProps> = ({ state, onUpdat
           </div>
         )}
 
-        {/* Zone modal host — placeholders until Tasks 10–13 swap in real modals */}
-        {zone !== 'HOME' && (() => {
+        {/* Zone modal host — real modals land per task; placeholders cover the rest */}
+        {zone === 'CAREER' && <CareerTrialModal state={state} session={s} onClose={closeModal} />}
+        {zone !== 'HOME' && zone !== 'CAREER' && (() => {
           const ph = ZONE_PLACEHOLDER[zone];
           return (
             <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/70 p-4">
