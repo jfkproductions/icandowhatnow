@@ -8,6 +8,7 @@ import { Level1VerificationMode } from './components/level1/Level1VerificationMo
 import { Level2IkigaiSorting } from './components/level2/Level2IkigaiSorting';
 import { Level3Synthesis } from './components/level3/Level3Synthesis';
 import { Level4ArcadeLightning } from './components/level4/Level4ArcadeLightning';
+import { Level6WorldNeeds } from './components/level6/Level6WorldNeeds';
 import { PurposeCardModal } from './components/common/PurposeCardModal';
 import { SettingsModal } from './components/game/SettingsModal';
 import { HowToPlayModal } from './components/common/HowToPlayModal';
@@ -304,6 +305,15 @@ export default function App() {
           <React.Suspense fallback={<div className="p-10 text-center font-mono text-slate-400">Loading the Real World…</div>}>
             <Level5SimsWorld state={gameState} onUpdateState={updateState} onSelectLevel={handleSelectLevel} />
           </React.Suspense>
+        )}
+
+        {/* Level 6: The World Needs You */}
+        {gameState.currentLevel === 'LEVEL6_WORLD' && (
+          <Level6WorldNeeds
+            state={gameState}
+            onUpdateState={updateState}
+            onSelectLevel={handleSelectLevel}
+          />
         )}
 
         {/* Level 4 / Synthesis: Profile Status, AI Council & Pivot Blueprint */}
